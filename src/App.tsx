@@ -3,7 +3,11 @@ import { compareCommitments } from './engine/comparator';
 import { FROZEN_KITCHEN_PIPE_DEMO } from './engine/demoScenarios';
 import { extractCommitments } from './engine/extractor';
 import { selectNextIntervention } from './engine/intervention';
-import { computeSessionHash, evaluateReceiptGate } from './engine/receiptGate';
+import {
+  computeSessionHash,
+  evaluateReceiptGate,
+  isResolutionValidForComparison,
+} from './engine/receiptGate';
 import {
   Party,
   PartyConfirmation,
@@ -242,10 +246,15 @@ export default function App() {
       'Note: Mutual clarity record, not a legal contract.',
     ];
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(lines.join('\n')).then(() => {
-        setCopiedCard(true);
-        setTimeout(() => setCopiedCard(false), 2500);
-      });
+      navigator.clipboard
+        .writeText(lines.join('\n'))
+        .then(() => {
+          setCopiedCard(true);
+          setTimeout(() => setCopiedCard(false), 2500);
+        })
+        .catch(() => {
+          setSpeechError('Clipboard access was blocked by the browser. You can select and copy the verified summary text directly.');
+        });
     }
   }
 
@@ -402,15 +411,15 @@ export default function App() {
             <div className="term-list">
               {comparisons.map((comp) => {
                 const res = resolutions[comp.termId];
-                const effectiveState =
-                  res && res.customerConfirmed && res.technicianConfirmed ? 'AGREED' : comp.state;
+                const validRes = isResolutionValidForComparison(comp, res);
+                const effectiveState = validRes ? 'AGREED' : comp.state;
 
                 return (
                   <div key={comp.termId} className="term-row">
                     <div className="term-top">
                       <strong>{comp.label}</strong>
                       <span className={`state-badge state-${effectiveState}`}>
-                        {res ? `RESOLVED → AGREED` : effectiveState}
+                        {validRes ? 'RESOLVED → AGREED' : effectiveState}
                       </span>
                     </div>
                     <div className="positions">
@@ -566,7 +575,7 @@ export default function App() {
               >
                 {confirmation.customerConfirmed
                   ? '✓ Customer Confirmed'
-                  : 'Confirm as Customer'}
+                  : 'Hand to Customer → Confirm'}
               </button>
               <button
                 type="button"
@@ -575,7 +584,7 @@ export default function App() {
               >
                 {confirmation.technicianConfirmed
                   ? '✓ Technician Confirmed'
-                  : 'Confirm as Technician'}
+                  : 'Hand to Technician → Confirm'}
               </button>
             </div>
 

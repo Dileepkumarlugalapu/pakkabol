@@ -200,4 +200,68 @@ describe('Adversarial Corpus & Receipt Gate Hardening', () => {
     expect(gate.canIssueVerifiedCard).toBe(false);
     expect(gate.status).toBe('BLOCKED');
   });
+
+  // Independent Audit §D & §E attack cases
+  it('blocks VERIFIED when exclusions are mutually omitted (omission != agreement)', () => {
+    const cText = 'Replace the pipe. Total ₹1,500 including parts. Ask me before any extra work.';
+    const tText = 'I will replace the pipe. Total ₹1,500 including parts. Ask me before any extra work.';
+    const comps = compareCommitments(
+      extractCommitments('customer', cText),
+      extractCommitments('technician', tText)
+    );
+    const gate = evaluateReceiptGate({
+      customerTranscript: cText,
+      technicianTranscript: tText,
+      comparisons: comps,
+      resolutions: {},
+      confirmation: {
+        customerConfirmed: true,
+        technicianConfirmed: true,
+        transcriptHashAtConfirmation: computeSessionHash(cText, tText, {}),
+      },
+    });
+    expect(gate.canIssueVerifiedCard).toBe(false);
+    expect(gate.status).toBe('INCOMPLETE');
+  });
+
+  it('rejects unknown comparison states and non-critical terms (default-deny gate)', () => {
+    const cText = 'Replace the pipe. No granite cutting. Total ₹1,500 including parts. Prior approval required.';
+    const tText = 'Replace the pipe. No granite cutting. Total ₹1,500 including parts. Will ask prior approval.';
+    const comps = compareCommitments(
+      extractCommitments('customer', cText),
+      extractCommitments('technician', tText)
+    );
+    const tampered = comps.map((c, idx) =>
+      idx === 0 ? { ...c, state: 'GARBAGE' as unknown as typeof c.state } : c
+    );
+    const gate = evaluateReceiptGate({
+      customerTranscript: cText,
+      technicianTranscript: tText,
+      comparisons: tampered,
+      resolutions: {},
+      confirmation: {
+        customerConfirmed: true,
+        technicianConfirmed: true,
+        transcriptHashAtConfirmation: computeSessionHash(cText, tText, {}),
+      },
+    });
+    expect(gate.canIssueVerifiedCard).toBe(false);
+    expect(gate.status).toBe('NEEDS_CLARIFICATION');
+  });
+
+  it('handles no-comma revisions, standalone spoken numbers, and missed extra-work phrases', () => {
+    const rev1 = extractCommitments('technician', '₹1,500 actually ₹1,800.');
+    const rev2 = extractCommitments('technician', '₹1,800 no ₹1,500.');
+    const spoken = extractCommitments('customer', 'Fifteen hundred.');
+    const noAsk = extractCommitments('customer', "Don't do extra work without asking.");
+    const goAhead = extractCommitments('technician', 'Go ahead with whatever you think is needed.');
+    const condScope = extractCommitments('technician', 'Repair the pipe if possible; replace it only if necessary.');
+
+    expect(rev1.price.amount.value).toBe(1800);
+    expect(rev2.price.amount.value).toBe(1500);
+    expect(spoken.price.amount.value).toBe(1500);
+    expect(noAsk.extraWork.priorApprovalRequired.value).toBe(true);
+    expect(goAhead.extraWork.unilateralExtraWork.value).toBe(true);
+    expect(condScope.work.repairItems.confidence).toBe('conditional');
+  });
 });

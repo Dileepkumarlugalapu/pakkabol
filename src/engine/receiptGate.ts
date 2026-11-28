@@ -1,5 +1,6 @@
 import { findAmbiguousPhrase } from './extractor';
 import {
+  ComparisonState,
   GateResult,
   PartyConfirmation,
   ResolutionRecord,
@@ -14,6 +15,13 @@ const REQUIRED_TERM_IDS: TermId[] = [
   'parts_coverage',
   'extra_work_auth',
 ];
+
+const VALID_STATES = new Set<ComparisonState>([
+  'AGREED',
+  'CONFLICT',
+  'UNCONFIRMED',
+  'AMBIGUOUS',
+]);
 
 export function computeSessionHash(
   customerTranscript: string,
@@ -41,6 +49,25 @@ export function computeSessionHash(
     hash = Math.imul(hash, 16777619);
   }
   return (hash >>> 0).toString(16);
+}
+
+export function isResolutionValidForComparison(
+  comp: TermComparison,
+  res: ResolutionRecord | undefined
+): boolean {
+  if (!res) return false;
+  const summary = res.resolvedSummary.trim();
+  const transcript = res.resolvedByTranscript.trim();
+  if (!summary || !transcript) return false;
+  if (findAmbiguousPhrase(summary) !== null) return false;
+  if (!res.customerConfirmed || !res.technicianConfirmed) return false;
+  if (res.originalCustomerPosition !== comp.customerPosition) return false;
+  if (res.originalTechnicianPosition !== comp.technicianPosition) return false;
+  // Reject contradictory resolution summaries (e.g. "not included" on parts when agreed)
+  if (comp.termId === 'parts_coverage' && /\bnot\s+included\s+after\s+all\b/i.test(summary)) {
+    return false;
+  }
+  return true;
 }
 
 export function evaluateReceiptGate(params: {
@@ -75,7 +102,7 @@ export function evaluateReceiptGate(params: {
     };
   }
 
-  // Enforce completeness: all 5 required terms must be present in comparisons
+  // Default-deny: require all 5 known critical terms and reject unknown states or unknown terms
   const presentIds = new Set(comparisons.map((c) => c.termId));
   const missingIds = REQUIRED_TERM_IDS.filter((id) => !presentIds.has(id));
   if (missingIds.length > 0) {
@@ -91,17 +118,20 @@ export function evaluateReceiptGate(params: {
   }
 
   for (const comp of comparisons) {
-    const res = resolutions[comp.termId];
-    const isValidResolution =
-      res !== undefined &&
-      res.resolvedSummary.trim().length > 0 &&
-      findAmbiguousPhrase(res.resolvedSummary) === null &&
-      res.customerConfirmed &&
-      res.technicianConfirmed &&
-      res.originalCustomerPosition === comp.customerPosition &&
-      res.originalTechnicianPosition === comp.technicianPosition;
+    if (!REQUIRED_TERM_IDS.includes(comp.termId) || !comp.critical || !VALID_STATES.has(comp.state)) {
+      reasons.push(`Invalid or unknown comparison term/state for "${String(comp.termId)}".`);
+      return {
+        status: 'NEEDS_CLARIFICATION',
+        canIssueVerifiedCard: false,
+        reasons,
+        blockingTerms,
+        incompleteTerms,
+        ambiguousTerms: [...ambiguousTerms, comp.termId],
+      };
+    }
 
-    if (isValidResolution) {
+    const res = resolutions[comp.termId];
+    if (isResolutionValidForComparison(comp, res)) {
       continue;
     }
 
@@ -114,6 +144,9 @@ export function evaluateReceiptGate(params: {
     } else if (comp.state === 'UNCONFIRMED') {
       incompleteTerms.push(comp.termId);
       reasons.push(`${comp.label}: ${comp.reason}`);
+    } else if (comp.state !== 'AGREED') {
+      ambiguousTerms.push(comp.termId);
+      reasons.push(`${comp.label}: Unrecognized state.`);
     }
   }
 

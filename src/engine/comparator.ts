@@ -182,12 +182,12 @@ function compareExclusions(c: PartyCommitments, t: PartyCommitments): TermCompar
     termId: 'exclusions',
     label: 'Exclusions & Damage Restrictions',
     critical: true,
-    state: 'AGREED',
+    state: 'UNCONFIRMED',
     customerPosition: 'No exclusions stated',
-    technicianPosition: 'No invasive actions proposed',
+    technicianPosition: 'No invasive actions stated',
     customerSource: null,
     technicianSource: null,
-    reason: 'Neither party raised an exclusion or invasive action.',
+    reason: 'Neither party explicitly confirmed exclusions or cutting boundaries; explicit confirmation is required.',
   };
 }
 

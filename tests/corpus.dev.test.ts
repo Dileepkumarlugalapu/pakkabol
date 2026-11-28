@@ -43,9 +43,9 @@ describe('Development Corpus (CP1)', () => {
 
   it('allows VERIFIED only when all critical terms agree and both parties confirm', () => {
     const cText =
-      'Replace the leaking pipe. Total ₹1,800 including parts. Prior approval required for extra work.';
+      'Replace the leaking pipe. No granite cutting. Total ₹1,800 including parts. Prior approval required for extra work.';
     const tText =
-      'Replace the leaking pipe. Total ₹1,800 including parts. Will ask prior approval for extra work.';
+      'Replace the leaking pipe. No granite cutting. Total ₹1,800 including parts. Will ask prior approval for extra work.';
 
     const c = extractCommitments('customer', cText);
     const t = extractCommitments('technician', tText);

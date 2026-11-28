@@ -64,12 +64,11 @@
     </div>
 
     <div class="slide">
-      <h2>4. Target Users &amp; Defensible Market Opportunity</h2>
+      <h2>4. Target Users &amp; Market Opportunity</h2>
       <ul>
-        <li><strong>Target Users:</strong> (1) Independent plumbers, electricians, and appliance technicians protecting their livelihoods from payment disputes; (2) Urban/semi-urban households hiring local repair workers.</li>
-        <li><strong>TAM (India Urban Households):</strong> ~300M+ total households in India (Census of India / NSO); ~100M+ urban households periodically hire home repair services.</li>
-        <li><strong>SAM (Smartphone + UPI Urban Repair):</strong> ~40M+ smartphone-using urban households in Tier-1/2/3 cities (e.g., Bhubaneswar/Cuttack in Odisha) booking local technicians directly.</li>
-        <li><strong>Initial Reachable Market (Year 1):</strong> Conservative pilot target of <strong>5,000–15,000 verified job cards/month</strong> across 2–3 neighborhoods via local hardware-store technician networks and RWAs—not assuming national adoption overnight.</li>
+        <li><strong>Target Users:</strong> (1) Independent plumbers, electricians, and appliance technicians protecting their livelihoods from payment disputes; (2) Urban and semi-urban households hiring local repair workers directly offline.</li>
+        <li><strong>Market Scope (Qualitative, Conservative):</strong> India's urban home-maintenance economy relies predominantly on informal doorstep verbal agreements rather than written contracts. Smartphone + UPI adoption in Tier-1/2/3 cities (including Bhubaneswar/Cuttack in Odisha) makes a browser-based spoken check accessible on devices technicians already carry.</li>
+        <li><strong>Initial Reachable Market (Pilot Focus):</strong> Rather than assuming nationwide adoption, our initial go-to-market targets neighborhood plumbing/hardware supply hubs and Resident Welfare Associations (RWAs) in 2–3 pilot localities.</li>
       </ul>
     </div>
 
@@ -77,8 +76,8 @@
       <h2>5. Technical Architecture &amp; Deterministic Safety</h2>
       <ul>
         <li><strong>Frontend &amp; Voice Layer:</strong> React 18 + TypeScript + Vite served via Nginx in a single Docker container (port 3000), using browser `Web Speech API` (`en-IN`, `hi-IN`, `en-US`) and `speechSynthesis`.</li>
-        <li><strong>Semantic Commitment Engine:</strong> Pure TypeScript extractor &amp; 5-term comparator handling spoken numbers ("fifteen hundred"), self-revisions ("actually ₹1,800 total"), negations ("shouldn't cut", "no parts included"), and conditionality ("if necessary").</li>
-        <li><strong>Non-Bypassable Receipt Gate:</strong> No LLM, UI color, or single button click can set `VERIFIED`. Transcript edits compute a new session hash and immediately invalidate stale confirmations.</li>
+        <li><strong>Semantic Commitment Engine:</strong> Deterministic TypeScript rule, negation, and qualifier parser handling spoken numbers ("fifteen hundred"), self-revisions ("actually ₹1,800 total"), negations ("shouldn't cut", "no parts included"), and conditionality ("if necessary").</li>
+        <li><strong>Default-Deny Receipt Gate:</strong> No LLM, UI color, or single button click can set `VERIFIED`. The gate requires all 5 critical terms to be explicitly `AGREED` or resolved, rejects unknown states or mutual omissions on exclusions, and invalidates stale confirmations on any transcript edit.</li>
       </ul>
     </div>
 

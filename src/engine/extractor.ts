@@ -1,7 +1,7 @@
 import { ExtractedField, Party, PartyCommitments, PriceBasis } from './schema';
 
 const CLAUSE_SPLIT_RE =
-  /(?<=[.!?;])\s+|\s+(?:and|but|lekin|aur|par)\s+|\s+(?=without\b)|(?<!\bif\s+needed|\bif\s+necessary|\bif\s+required|\bwhen\s+needed|\bif\s+the\s+\w+\s+is\s+damaged),\s+/i;
+  /(?<=[.!?;])\s+|\s+(?:and|but|lekin|aur|par)\s+|\s+(?=without\b)|\s+(?=\b(?:actually|wait|sorry|i\s+mean|make\s+it)\b)|\s+(?=\bno,?\s+(?:₹|rs\.?|inr|\d))|(?<!\bif\s+needed|\bif\s+necessary|\bif\s+required|\bwhen\s+needed|\bif\s+the\s+\w+\s+is\s+damaged),\s+/i;
 
 const AMBIGUOUS_PHRASES = [
   "we'll see",
@@ -44,7 +44,7 @@ const EXCLUSION_TARGETS: TargetRule[] = [
 const NEGATION_RE =
   /\b(?:don't|dont|do\s+not|doesn't|does\s+not|didn't|did\s+not|won't|will\s+not|cannot|can't|cant|shouldn't|should\s+not|mustn't|must\s+not|needn't|need\s+not|never|no\s+need|no|not|without|avoid|mat|nahi|nahin|mana)\b/i;
 const CONDITIONAL_RE =
-  /\b(?:may|might|could|if\s+needed|if\s+necessary|if\s+(?:it|the\s+\w+)\s+is\s+damaged|possibly|unless\s+i\s+ask|agar\s+zaroorat|ho\s+sakta)\b/i;
+  /\b(?:may|might|could|if\s+needed|if\s+necessary|only\s+if\s+necessary|if\s+possible|if\s+(?:it|the\s+\w+)\s+is\s+damaged|possibly|unless\s+i\s+ask|unless\s+it\s+cannot\s+be\s+repaired|agar\s+zaroorat|ho\s+sakta)\b/i;
 const REPAIR_VERB_RE = /\b(?:replace|fix|repair|change|install|badal|theek|karna|karenge|kar\s+do)\b/i;
 const INVASIVE_VERB_RE =
   /\b(?:cut(?:ting)?|break(?:ing)?|drill(?:ing)?|damag(?:e|ing)|remov(?:e|ing)|tod|kaat|katna)\b/i;
@@ -104,7 +104,8 @@ function extractAmount(clauses: string[]): {
 
   for (const rawClause of clauses) {
     const clause = normalizeSpokenNumbers(rawClause);
-    if (!PRICE_CONTEXT_RE.test(clause)) {
+    const hadSpokenNumber = clause !== rawClause;
+    if (!PRICE_CONTEXT_RE.test(clause) && !hadSpokenNumber) {
       continue;
     }
     const cleaned = clause.replace(/\b\d+\s*(?:mm|cm|m|inch|inches|ft|kg|ml)\b/gi, '');
@@ -114,9 +115,9 @@ function extractAmount(clauses: string[]): {
     if (match) {
       const numeric = Number(match[1].replace(/,/g, ''));
       if (!Number.isNaN(numeric) && numeric > 0) {
-        const hasCurrency = /(?:₹|rs\.?|inr|rupees|rupaye|\/-)/i.test(cleaned);
+        const hasCurrency = /(?:₹|rs\.?|inr|rupees|rupaye|\/-)/i.test(cleaned) || hadSpokenNumber;
         const isVague =
-          /\b(?:around|about|approx|approximately|roughly|lagbhag|estimate|may\s+cost|might\s+cost|could\s+cost)\b/i.test(
+          /\b(?:around|about|approx|approximately|roughly|lagbhag|estimate|may\s+cost|might\s+cost|could\s+cost|if\s+the\b)\b/i.test(
             clause
           );
         const isCap =
@@ -271,10 +272,15 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       );
     const isTotalNegated = /\b(?:not|no|nahi)\s+total\b|\btotal\s+will\s+be\s+more\b/i.test(clause);
 
-    if (/\b(?:labour\s+only|only\s+labour|sirf\s+labour|majdoori|labour\s+charge|for\s+labour)\b/i.test(clause)) {
+    if (/\b(?:labour\s+only|only\s+labour|sirf\s+labour|majdoori|labour\s+charge|for\s+labour|just\s+labour)\b/i.test(clause)) {
       basisValue = 'labour_only';
       basisConfidence = 'explicit';
       basisSource = clause;
+      if (partsValue === null) {
+        partsValue = false;
+        partsConfidence = 'conditional';
+        partsSource = clause;
+      }
     } else if (isApproxClause) {
       basisValue = 'estimate';
       basisConfidence = 'conditional';
@@ -288,7 +294,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
     }
 
     if (
-      /\b(?:no\s+parts\s+included|parts\s+(?:are\s+)?extra|parts\s+(?:are\s+)?not\s+included|excluding\s+parts|without\s+parts|material\s+extra|parts\s+alag|samaan\s+alag)\b/i.test(
+      /\b(?:no\s+parts\s+included|parts\s+(?:are\s+)?extra|parts\s+(?:are\s+)?not\s+included|excluding\s+parts|without\s+parts|plus\s+(?:whatever\s+)?parts|material\s+extra|parts\s+alag|samaan\s+alag)\b/i.test(
         clause
       )
     ) {
@@ -322,7 +328,14 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
 
   for (const clause of clauses) {
     const isNegated = NEGATION_RE.test(clause);
-    if (
+    if (/\b(?:without\s+asking|bina\s+puche\s+nahi)\b/i.test(clause)) {
+      priorApprovalValue = true;
+      priorApprovalConfidence = 'explicit';
+      priorApprovalSource = clause;
+      unilateralValue = false;
+      unilateralConfidence = 'explicit';
+      unilateralSource = clause;
+    } else if (
       /\b(?:ask\s+me\s+(?:first|before)|prior\s+approval|prior\s+permission|(?:only\s+)?(?:if\s+i\s+approve|after\s+(?:my\s+)?approval)|with\s+my\s+permission|requires?\s+permission|puchh\s+ke)\b/i.test(
         clause
       )
@@ -342,15 +355,8 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
         unilateralConfidence = 'explicit';
         unilateralSource = clause;
       }
-    } else if (/\bbina\s+puche\s+nahi\b/i.test(clause)) {
-      priorApprovalValue = true;
-      priorApprovalConfidence = 'explicit';
-      priorApprovalSource = clause;
-      unilateralValue = false;
-      unilateralConfidence = 'explicit';
-      unilateralSource = clause;
     } else if (
-      /\b(?:(?:if\s+needed|if\s+necessary).*?(?:replace|do|fix)|(?:replace|do|fix).*?(?:if\s+needed|if\s+necessary)|replace\s+anything\s+necessary|will\s+do\s+extra\s+work|additional\s+work\s+will\s+be\s+charged\s+separately|replace\s+other\s+fittings\s+too|extra\s+work\s+if\s+needed)\b/i.test(
+      /\b(?:(?:if\s+needed|if\s+necessary).*?(?:replace|do|fix)|(?:replace|do|fix).*?(?:if\s+needed|if\s+necessary)|replace\s+anything\s+necessary|go\s+ahead\s+with\s+whatever|will\s+do\s+extra\s+work|additional\s+work\s+will\s+be\s+charged\s+separately|replace\s+other\s+fittings\s+too|extra\s+work\s+if\s+needed)\b/i.test(
         clause
       )
     ) {
