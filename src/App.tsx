@@ -1,0 +1,531 @@
+import { useMemo, useRef, useState } from 'react';
+import { compareCommitments } from './engine/comparator';
+import { FROZEN_KITCHEN_PIPE_DEMO } from './engine/demoScenarios';
+import { extractCommitments } from './engine/extractor';
+import { selectNextIntervention } from './engine/intervention';
+import { computeSessionHash, evaluateReceiptGate } from './engine/receiptGate';
+import {
+  Party,
+  PartyConfirmation,
+  ResolutionRecord,
+  TermComparison,
+  TermId,
+} from './engine/schema';
+import {
+  createVoiceSession,
+  getSpeechCapabilities,
+  speakNeutralIntervention,
+  SpeechLanguage,
+  VoiceSessionController,
+} from './voice/speech';
+
+export default function App() {
+  const capabilities = useMemo(() => getSpeechCapabilities(), []);
+
+  const [lang, setLang] = useState<SpeechLanguage>('en-IN');
+  const [customerTranscript, setCustomerTranscript] = useState('');
+  const [technicianTranscript, setTechnicianTranscript] = useState('');
+  const [interimText, setInterimText] = useState('');
+  const [recordingParty, setRecordingParty] = useState<Party | 'resolution' | null>(null);
+  const [speechError, setSpeechError] = useState<string | null>(null);
+  const [isDemoSampleMode, setIsDemoSampleMode] = useState(false);
+
+  const [resolutions, setResolutions] = useState<Partial<Record<TermId, ResolutionRecord>>>({});
+  const [resolutionDraft, setResolutionDraft] = useState('');
+  const [resCustomerAck, setResCustomerAck] = useState(false);
+  const [resTechAck, setResTechAck] = useState(false);
+
+  const [confirmation, setConfirmation] = useState<PartyConfirmation>({
+    customerConfirmed: false,
+    technicianConfirmed: false,
+    transcriptHashAtConfirmation: null,
+  });
+
+  const voiceRef = useRef<VoiceSessionController | null>(null);
+
+  const customerCommitments = useMemo(
+    () => extractCommitments('customer', customerTranscript),
+    [customerTranscript]
+  );
+
+  const technicianCommitments = useMemo(
+    () => extractCommitments('technician', technicianTranscript),
+    [technicianTranscript]
+  );
+
+  const comparisons: TermComparison[] = useMemo(
+    () => compareCommitments(customerCommitments, technicianCommitments),
+    [customerCommitments, technicianCommitments]
+  );
+
+  const activeIntervention = useMemo(
+    () => selectNextIntervention(comparisons, resolutions),
+    [comparisons, resolutions]
+  );
+
+  const currentHash = useMemo(
+    () =>
+      computeSessionHash(
+        customerTranscript,
+        technicianTranscript,
+        resolutions as Record<string, ResolutionRecord>
+      ),
+    [customerTranscript, technicianTranscript, resolutions]
+  );
+
+  const gateResult = useMemo(
+    () =>
+      evaluateReceiptGate({
+        customerTranscript,
+        technicianTranscript,
+        comparisons,
+        resolutions,
+        confirmation,
+      }),
+    [customerTranscript, technicianTranscript, comparisons, resolutions, confirmation]
+  );
+
+  function invalidateConfirmations() {
+    setConfirmation({
+      customerConfirmed: false,
+      technicianConfirmed: false,
+      transcriptHashAtConfirmation: null,
+    });
+  }
+
+  function updateCustomerTranscript(next: string, fromDemo = false) {
+    setCustomerTranscript(next);
+    if (!fromDemo) setIsDemoSampleMode(false);
+    invalidateConfirmations();
+  }
+
+  function updateTechnicianTranscript(next: string, fromDemo = false) {
+    setTechnicianTranscript(next);
+    if (!fromDemo) setIsDemoSampleMode(false);
+    invalidateConfirmations();
+  }
+
+  function stopActiveVoice() {
+    if (voiceRef.current) {
+      voiceRef.current.stop();
+      voiceRef.current = null;
+    }
+    setRecordingParty(null);
+    setInterimText('');
+  }
+
+  function startVoiceFor(target: Party | 'resolution') {
+    setSpeechError(null);
+    if (recordingParty !== null) {
+      stopActiveVoice();
+      if (recordingParty === target) return;
+    }
+
+    const baseText =
+      target === 'customer'
+        ? customerTranscript
+        : target === 'technician'
+          ? technicianTranscript
+          : resolutionDraft;
+
+    const session = createVoiceSession({
+      lang,
+      onTranscript: (finalChunk, interim) => {
+        setInterimText(interim);
+        const combined = [baseText.trim(), finalChunk].filter(Boolean).join(' ');
+        if (target === 'customer') {
+          updateCustomerTranscript(combined);
+        } else if (target === 'technician') {
+          updateTechnicianTranscript(combined);
+        } else {
+          setResolutionDraft(combined);
+        }
+      },
+      onError: (msg) => {
+        setSpeechError(msg);
+        setRecordingParty(null);
+        setInterimText('');
+      },
+      onEnd: () => {
+        setRecordingParty(null);
+        setInterimText('');
+      },
+    });
+
+    if (!session) {
+      setSpeechError(capabilities.browserHint);
+      return;
+    }
+
+    try {
+      voiceRef.current = session;
+      setRecordingParty(target);
+      session.start();
+    } catch {
+      setSpeechError('Could not start microphone capture. Check browser permissions.');
+      setRecordingParty(null);
+    }
+  }
+
+  function loadFrozenDemoSample() {
+    stopActiveVoice();
+    setSpeechError(null);
+    setCustomerTranscript(FROZEN_KITCHEN_PIPE_DEMO.customerTranscript);
+    setTechnicianTranscript(FROZEN_KITCHEN_PIPE_DEMO.technicianTranscript);
+    setResolutions({});
+    setResolutionDraft('');
+    setResCustomerAck(false);
+    setResTechAck(false);
+    setIsDemoSampleMode(true);
+    invalidateConfirmations();
+  }
+
+  function resetAll() {
+    stopActiveVoice();
+    setSpeechError(null);
+    setCustomerTranscript('');
+    setTechnicianTranscript('');
+    setResolutions({});
+    setResolutionDraft('');
+    setResCustomerAck(false);
+    setResTechAck(false);
+    setIsDemoSampleMode(false);
+    invalidateConfirmations();
+  }
+
+  function applyResolution() {
+    if (!activeIntervention) return;
+    const comp = comparisons.find((c) => c.termId === activeIntervention.termId);
+    if (!comp || !resolutionDraft.trim() || !resCustomerAck || !resTechAck) return;
+
+    const record: ResolutionRecord = {
+      termId: comp.termId,
+      resolvedSummary: resolutionDraft.trim(),
+      originalCustomerPosition: comp.customerPosition,
+      originalTechnicianPosition: comp.technicianPosition,
+      resolvedByTranscript: resolutionDraft.trim(),
+      customerConfirmed: true,
+      technicianConfirmed: true,
+    };
+
+    setResolutions((prev) => ({ ...prev, [comp.termId]: record }));
+    setResolutionDraft('');
+    setResCustomerAck(false);
+    setResTechAck(false);
+    invalidateConfirmations();
+  }
+
+  function togglePartyConfirm(party: Party) {
+    setConfirmation((prev) => ({
+      customerConfirmed: party === 'customer' ? !prev.customerConfirmed : prev.customerConfirmed,
+      technicianConfirmed: party === 'technician' ? !prev.technicianConfirmed : prev.technicianConfirmed,
+      transcriptHashAtConfirmation: currentHash,
+    }));
+  }
+
+  const hasBothStatements =
+    customerTranscript.trim().length > 0 && technicianTranscript.trim().length > 0;
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand">
+          <h1>PakkaBol</h1>
+          <p>Two-party spoken agreement mismatch blocker for home repair</p>
+        </div>
+        <div className="topbar-controls">
+          <span className="pill">Keyless Local Mode · Zero Secrets</span>
+          {isDemoSampleMode && (
+            <span className="pill pill-demo">Demo Sample (Scripted — Not Live Mic)</span>
+          )}
+          <select
+            aria-label="Speech language"
+            className="btn"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as SpeechLanguage)}
+          >
+            <option value="en-IN">English (India · en-IN)</option>
+            <option value="hi-IN">Hindi / Hinglish (hi-IN)</option>
+            <option value="en-US">English (US · en-US)</option>
+          </select>
+          <button type="button" className="btn" onClick={loadFrozenDemoSample}>
+            Load Demo Sample
+          </button>
+          <button type="button" className="btn" onClick={resetAll}>
+            Start Over
+          </button>
+        </div>
+      </header>
+
+      {!capabilities.recognitionSupported && (
+        <div className="banner banner-warn">{capabilities.browserHint}</div>
+      )}
+
+      {speechError && (
+        <div className="banner banner-error" role="alert">
+          {speechError}
+        </div>
+      )}
+
+      <section className="grid-2">
+        <div className="card card-customer">
+          <div className="party-header">
+            <h2>1. Customer Speaks</h2>
+            <button
+              type="button"
+              className={`btn ${recordingParty === 'customer' ? 'btn-record' : 'btn-customer'}`}
+              onClick={() => startVoiceFor('customer')}
+              disabled={!capabilities.recognitionSupported && recordingParty !== 'customer'}
+            >
+              {recordingParty === 'customer' ? 'Stop Recording' : 'Speak (Customer)'}
+            </button>
+          </div>
+          <textarea
+            aria-label="Customer transcript"
+            className="textarea"
+            placeholder="e.g. Replace the leaking pipe. Don't cut the granite. Maximum ₹1,500 including parts. Any extra work, ask me first."
+            value={customerTranscript}
+            onChange={(e) => updateCustomerTranscript(e.target.value)}
+          />
+          {recordingParty === 'customer' && interimText && (
+            <div className="interim">Listening: {interimText}</div>
+          )}
+          <div className="extracted-tags">
+            <span className="tag">
+              Scope: {customerCommitments.work.repairItems.value.join(', ') || '—'}
+            </span>
+            <span className="tag">
+              Exclusions: {customerCommitments.work.exclusions.value.join(', ') || '—'}
+            </span>
+            <span className="tag">
+              Price:{' '}
+              {customerCommitments.price.amount.value !== null
+                ? `₹${customerCommitments.price.amount.value} (${customerCommitments.price.basis.value})`
+                : '—'}
+            </span>
+          </div>
+        </div>
+
+        <div className="card card-tech">
+          <div className="party-header">
+            <h2>2. Technician Speaks</h2>
+            <button
+              type="button"
+              className={`btn ${recordingParty === 'technician' ? 'btn-record' : 'btn-tech'}`}
+              onClick={() => startVoiceFor('technician')}
+              disabled={!capabilities.recognitionSupported && recordingParty !== 'technician'}
+            >
+              {recordingParty === 'technician' ? 'Stop Recording' : 'Speak (Technician)'}
+            </button>
+          </div>
+          <textarea
+            aria-label="Technician transcript"
+            className="textarea"
+            placeholder="e.g. I can replace the pipe. Granite may need cutting. ₹1,500 is labour only, parts extra."
+            value={technicianTranscript}
+            onChange={(e) => updateTechnicianTranscript(e.target.value)}
+          />
+          {recordingParty === 'technician' && interimText && (
+            <div className="interim">Listening: {interimText}</div>
+          )}
+          <div className="extracted-tags">
+            <span className="tag">
+              Scope: {technicianCommitments.work.repairItems.value.join(', ') || '—'}
+            </span>
+            <span className="tag">
+              May Cut/Alter: {technicianCommitments.work.allowedActions.value.join(', ') || '—'}
+            </span>
+            <span className="tag">
+              Price:{' '}
+              {technicianCommitments.price.amount.value !== null
+                ? `₹${technicianCommitments.price.amount.value} (${technicianCommitments.price.basis.value})`
+                : '—'}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {hasBothStatements && (
+        <>
+          <section>
+            <h2 className="section-title">3. Commitment Comparison & Evidence</h2>
+            <div className="term-list">
+              {comparisons.map((comp) => {
+                const res = resolutions[comp.termId];
+                const effectiveState =
+                  res && res.customerConfirmed && res.technicianConfirmed ? 'AGREED' : comp.state;
+
+                return (
+                  <div key={comp.termId} className="term-row">
+                    <div className="term-top">
+                      <strong>{comp.label}</strong>
+                      <span className={`state-badge state-${effectiveState}`}>
+                        {res ? `RESOLVED → AGREED` : effectiveState}
+                      </span>
+                    </div>
+                    <div className="positions">
+                      <div className="pos-box">
+                        <strong>Customer:</strong> {comp.customerPosition}
+                        {comp.customerSource && (
+                          <span className="source-quote">“{comp.customerSource}”</span>
+                        )}
+                      </div>
+                      <div className="pos-box">
+                        <strong>Technician:</strong> {comp.technicianPosition}
+                        {comp.technicianSource && (
+                          <span className="source-quote">“{comp.technicianSource}”</span>
+                        )}
+                      </div>
+                    </div>
+                    {res ? (
+                      <div style={{ marginTop: 8, fontSize: '0.88rem', color: '#15803d' }}>
+                        <strong>Resolved Agreement:</strong> {res.resolvedSummary}{' '}
+                        <em>(Original statements preserved above)</em>
+                      </div>
+                    ) : (
+                      <div style={{ marginTop: 6, fontSize: '0.85rem', color: '#4b5563' }}>
+                        {comp.reason}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {activeIntervention && (
+            <section className="intervention-box">
+              <div className="party-header">
+                <h2 style={{ margin: 0, fontSize: '1.08rem' }}>
+                  4. PakkaBol Intervention — Clarify Before Starting
+                </h2>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!capabilities.synthesisSupported}
+                  onClick={() => speakNeutralIntervention(activeIntervention.question, lang)}
+                >
+                  Speak Question
+                </button>
+              </div>
+              <p style={{ margin: '6px 0 10px' }}>{activeIntervention.question}</p>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                <button
+                  type="button"
+                  className={`btn ${recordingParty === 'resolution' ? 'btn-record' : 'btn-primary'}`}
+                  onClick={() => startVoiceFor('resolution')}
+                  disabled={!capabilities.recognitionSupported && recordingParty !== 'resolution'}
+                >
+                  {recordingParty === 'resolution'
+                    ? 'Stop Recording Resolution'
+                    : 'Speak Resolution'}
+                </button>
+              </div>
+              <textarea
+                aria-label="Resolution statement"
+                className="textarea"
+                placeholder="Speak or enter the agreed resolution for this term (e.g. ₹1,800 maximum total including parts)."
+                value={resolutionDraft}
+                onChange={(e) => setResolutionDraft(e.target.value)}
+              />
+              <div className="confirm-row">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={resCustomerAck}
+                    onChange={(e) => setResCustomerAck(e.target.checked)}
+                  />{' '}
+                  Customer confirms resolution
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={resTechAck}
+                    onChange={(e) => setResTechAck(e.target.checked)}
+                  />{' '}
+                  Technician confirms resolution
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!resolutionDraft.trim() || !resCustomerAck || !resTechAck}
+                  onClick={applyResolution}
+                >
+                  Save Resolved Term
+                </button>
+              </div>
+            </section>
+          )}
+
+          <section className={`receipt-box receipt-${gateResult.status}`}>
+            <div className="party-header">
+              <h2 style={{ margin: 0 }}>
+                5. Shared Job Card — Status: {gateResult.status}
+              </h2>
+              <span className={`state-badge state-${gateResult.canIssueVerifiedCard ? 'AGREED' : 'CONFLICT'}`}>
+                {gateResult.canIssueVerifiedCard ? 'VERIFIED' : 'LOCKED'}
+              </span>
+            </div>
+
+            {!gateResult.canIssueVerifiedCard ? (
+              <div>
+                <p style={{ margin: '6px 0' }}>
+                  <strong>Agreement not yet verified.</strong> Resolve all blocking/missing terms and
+                  have both parties confirm below:
+                </p>
+                <ul style={{ margin: '6px 0 12px 18px' }}>
+                  {gateResult.reasons.map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <div>
+                <p style={{ margin: '6px 0', color: '#15803d', fontWeight: 600 }}>
+                  Shared understanding verified by both parties.
+                </p>
+                <ul style={{ margin: '8px 0 12px 18px' }}>
+                  {comparisons.map((c) => {
+                    const r = resolutions[c.termId];
+                    return (
+                      <li key={c.termId}>
+                        <strong>{c.label}:</strong>{' '}
+                        {r ? r.resolvedSummary : `${c.customerPosition} (Agreed)`}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
+            <div className="confirm-row">
+              <button
+                type="button"
+                className={`btn ${confirmation.customerConfirmed ? 'btn-customer' : ''}`}
+                onClick={() => togglePartyConfirm('customer')}
+              >
+                {confirmation.customerConfirmed
+                  ? '✓ Customer Confirmed'
+                  : 'Confirm as Customer'}
+              </button>
+              <button
+                type="button"
+                className={`btn ${confirmation.technicianConfirmed ? 'btn-tech' : ''}`}
+                onClick={() => togglePartyConfirm('technician')}
+              >
+                {confirmation.technicianConfirmed
+                  ? '✓ Technician Confirmed'
+                  : 'Confirm as Technician'}
+              </button>
+            </div>
+
+            <p className="disclaimer">
+              Note: PakkaBol is a spoken-clarity and mismatch-prevention job card, not a legally
+              binding contract.
+            </p>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
