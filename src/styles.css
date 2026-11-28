@@ -378,6 +378,14 @@ select:focus-visible {
   margin: 12px 0;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 .disclaimer {
   margin-top: 12px;
   font-size: 0.78rem;

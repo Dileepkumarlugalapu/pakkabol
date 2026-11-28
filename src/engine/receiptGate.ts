@@ -1,4 +1,4 @@
-import { findAmbiguousPhrase } from './extractor';
+import { extractCommitments, findAmbiguousPhrase } from './extractor';
 import {
   ComparisonState,
   GateResult,
@@ -23,6 +23,31 @@ const VALID_STATES = new Set<ComparisonState>([
   'AMBIGUOUS',
 ]);
 
+function fnv1aHash(payload: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < payload.length; i += 1) {
+    hash ^= payload.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+export function computeResolutionHash(res: {
+  termId: TermId;
+  resolvedSummary: string;
+  originalCustomerPosition: string;
+  originalTechnicianPosition: string;
+}): string {
+  return fnv1aHash(
+    JSON.stringify({
+      id: res.termId,
+      s: res.resolvedSummary.trim(),
+      oc: res.originalCustomerPosition,
+      ot: res.originalTechnicianPosition,
+    })
+  );
+}
+
 export function computeSessionHash(
   customerTranscript: string,
   technicianTranscript: string,
@@ -41,19 +66,16 @@ export function computeSessionHash(
         rb: resolutions[k].resolvedByTranscript,
         cc: resolutions[k].customerConfirmed,
         tc: resolutions[k].technicianConfirmed,
+        sh: resolutions[k].summaryHash ?? null,
       })),
   });
-  let hash = 2166136261;
-  for (let i = 0; i < payload.length; i += 1) {
-    hash ^= payload.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16);
+  return fnv1aHash(payload);
 }
 
 export function isResolutionValidForComparison(
   comp: TermComparison,
-  res: ResolutionRecord | undefined
+  res: ResolutionRecord | undefined,
+  allResolutions?: Partial<Record<TermId, ResolutionRecord>>
 ): boolean {
   if (!res) return false;
   const summary = res.resolvedSummary.trim();
@@ -63,11 +85,47 @@ export function isResolutionValidForComparison(
   if (!res.customerConfirmed || !res.technicianConfirmed) return false;
   if (res.originalCustomerPosition !== comp.customerPosition) return false;
   if (res.originalTechnicianPosition !== comp.technicianPosition) return false;
-  // Reject contradictory resolution summaries (e.g. "not included" on parts when agreed)
-  if (comp.termId === 'parts_coverage' && /\bnot\s+included\s+after\s+all\b/i.test(summary)) {
+  if (res.summaryHash && res.summaryHash !== computeResolutionHash(res)) {
     return false;
   }
-  return true;
+
+  // Re-run commitment extractor on resolvedSummary to verify it genuinely resolves the term
+  const extracted = extractCommitments('customer', summary);
+
+  switch (comp.termId) {
+    case 'price_boundary': {
+      if (extracted.price.amount.value === null || extracted.price.amount.confidence !== 'explicit') {
+        return false;
+      }
+      // Cross-check against parts_coverage resolution if present
+      const partsRes = allResolutions?.parts_coverage;
+      if (partsRes && extracted.price.partsIncluded.value !== null) {
+        const partsExtracted = extractCommitments('customer', partsRes.resolvedSummary);
+        if (
+          partsExtracted.price.partsIncluded.value !== null &&
+          partsExtracted.price.partsIncluded.value !== extracted.price.partsIncluded.value
+        ) {
+          return false;
+        }
+      }
+      return true;
+    }
+    case 'parts_coverage':
+      return extracted.price.partsIncluded.value !== null;
+    case 'exclusions':
+      return (
+        extracted.work.exclusions.value.length > 0 ||
+        extracted.work.allowedActions.value.length > 0 ||
+        /\bno\s+exclusions?\b/i.test(summary)
+      );
+    case 'extra_work_auth':
+      return extracted.extraWork.priorApprovalRequired.value !== null;
+    case 'repair_scope':
+      return (
+        extracted.work.repairItems.value.length > 0 &&
+        extracted.work.repairItems.confidence === 'explicit'
+      );
+  }
 }
 
 export function evaluateReceiptGate(params: {
@@ -102,7 +160,6 @@ export function evaluateReceiptGate(params: {
     };
   }
 
-  // Default-deny: require all 5 known critical terms and reject unknown states or unknown terms
   const presentIds = new Set(comparisons.map((c) => c.termId));
   const missingIds = REQUIRED_TERM_IDS.filter((id) => !presentIds.has(id));
   if (missingIds.length > 0) {
@@ -131,7 +188,7 @@ export function evaluateReceiptGate(params: {
     }
 
     const res = resolutions[comp.termId];
-    if (isResolutionValidForComparison(comp, res)) {
+    if (isResolutionValidForComparison(comp, res, resolutions)) {
       continue;
     }
 

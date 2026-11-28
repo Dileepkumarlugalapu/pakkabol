@@ -4,6 +4,7 @@ import { FROZEN_KITCHEN_PIPE_DEMO } from './engine/demoScenarios';
 import { extractCommitments } from './engine/extractor';
 import { selectNextIntervention } from './engine/intervention';
 import {
+  computeResolutionHash,
   computeSessionHash,
   evaluateReceiptGate,
   isResolutionValidForComparison,
@@ -39,9 +40,13 @@ export default function App() {
   const [resCustomerAck, setResCustomerAck] = useState(false);
   const [resTechAck, setResTechAck] = useState(false);
 
+  const [resolutionError, setResolutionError] = useState<string | null>(null);
+
   const [confirmation, setConfirmation] = useState<PartyConfirmation>({
     customerConfirmed: false,
     technicianConfirmed: false,
+    customerConfirmedAt: null,
+    technicianConfirmedAt: null,
     transcriptHashAtConfirmation: null,
   });
 
@@ -93,6 +98,8 @@ export default function App() {
     setConfirmation({
       customerConfirmed: false,
       technicianConfirmed: false,
+      customerConfirmedAt: null,
+      technicianConfirmedAt: null,
       transcriptHashAtConfirmation: null,
     });
   }
@@ -210,8 +217,22 @@ export default function App() {
       resolvedByTranscript: resolutionDraft.trim(),
       customerConfirmed: true,
       technicianConfirmed: true,
+      summaryHash: computeResolutionHash({
+        termId: comp.termId,
+        resolvedSummary: resolutionDraft.trim(),
+        originalCustomerPosition: comp.customerPosition,
+        originalTechnicianPosition: comp.technicianPosition,
+      }),
     };
 
+    if (!isResolutionValidForComparison(comp, record, resolutions)) {
+      setResolutionError(
+        `Resolution for "${comp.label}" is incomplete, ambiguous, or contradicts another agreed term. State the concrete agreed term clearly.`
+      );
+      return;
+    }
+
+    setResolutionError(null);
     setResolutions((prev) => ({ ...prev, [comp.termId]: record }));
     setResolutionDraft('');
     setResCustomerAck(false);
@@ -220,9 +241,14 @@ export default function App() {
   }
 
   function togglePartyConfirm(party: Party) {
+    const now = new Date().toISOString();
     setConfirmation((prev) => ({
       customerConfirmed: party === 'customer' ? !prev.customerConfirmed : prev.customerConfirmed,
       technicianConfirmed: party === 'technician' ? !prev.technicianConfirmed : prev.technicianConfirmed,
+      customerConfirmedAt:
+        party === 'customer' ? (!prev.customerConfirmed ? now : null) : prev.customerConfirmedAt,
+      technicianConfirmedAt:
+        party === 'technician' ? (!prev.technicianConfirmed ? now : null) : prev.technicianConfirmedAt,
       transcriptHashAtConfirmation: currentHash,
     }));
   }
@@ -411,7 +437,7 @@ export default function App() {
             <div className="term-list">
               {comparisons.map((comp) => {
                 const res = resolutions[comp.termId];
-                const validRes = isResolutionValidForComparison(comp, res);
+                const validRes = isResolutionValidForComparison(comp, res, resolutions);
                 const effectiveState = validRes ? 'AGREED' : comp.state;
 
                 return (
@@ -436,7 +462,7 @@ export default function App() {
                         )}
                       </div>
                     </div>
-                    {res ? (
+                    {validRes && res ? (
                       <div style={{ marginTop: 8, fontSize: '0.88rem', color: '#15803d' }}>
                         <strong>Resolved Agreement:</strong> {res.resolvedSummary}{' '}
                         <em>(Original statements preserved above)</em>
@@ -485,8 +511,16 @@ export default function App() {
                 className="textarea"
                 placeholder="Speak or enter the agreed resolution for this term (e.g. ₹1,800 maximum total including parts)."
                 value={resolutionDraft}
-                onChange={(e) => setResolutionDraft(e.target.value)}
+                onChange={(e) => {
+                  setResolutionDraft(e.target.value);
+                  setResolutionError(null);
+                }}
               />
+              {resolutionError && (
+                <div className="banner banner-error" role="alert" style={{ marginTop: 8, marginBottom: 4 }}>
+                  {resolutionError}
+                </div>
+              )}
               <div className="confirm-row">
                 <label>
                   <input
@@ -556,10 +590,11 @@ export default function App() {
                 <ul style={{ margin: '8px 0 12px 18px' }}>
                   {comparisons.map((c) => {
                     const r = resolutions[c.termId];
+                    const valid = isResolutionValidForComparison(c, r, resolutions);
                     return (
                       <li key={c.termId}>
                         <strong>{c.label}:</strong>{' '}
-                        {r ? r.resolvedSummary : `${c.customerPosition} (Agreed)`}
+                        {valid && r ? r.resolvedSummary : `${c.customerPosition} (Agreed)`}
                       </li>
                     );
                   })}
@@ -575,16 +610,17 @@ export default function App() {
               >
                 {confirmation.customerConfirmed
                   ? '✓ Customer Confirmed'
-                  : 'Hand to Customer → Confirm'}
+                  : '1. Hand to Customer → Confirm'}
               </button>
               <button
                 type="button"
                 className={`btn ${confirmation.technicianConfirmed ? 'btn-tech' : ''}`}
+                disabled={!confirmation.customerConfirmed && !confirmation.technicianConfirmed}
                 onClick={() => togglePartyConfirm('technician')}
               >
                 {confirmation.technicianConfirmed
                   ? '✓ Technician Confirmed'
-                  : 'Hand to Technician → Confirm'}
+                  : '2. Hand to Technician → Confirm'}
               </button>
             </div>
 

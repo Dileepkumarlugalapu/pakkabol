@@ -60,6 +60,8 @@ export interface TermComparison {
 export interface PartyConfirmation {
   customerConfirmed: boolean;
   technicianConfirmed: boolean;
+  customerConfirmedAt?: string | null;
+  technicianConfirmedAt?: string | null;
   transcriptHashAtConfirmation: string | null;
 }
 
@@ -71,6 +73,7 @@ export interface ResolutionRecord {
   resolvedByTranscript: string;
   customerConfirmed: boolean;
   technicianConfirmed: boolean;
+  summaryHash?: string;
 }
 
 export interface GateResult {

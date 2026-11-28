@@ -336,7 +336,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       unilateralConfidence = 'explicit';
       unilateralSource = clause;
     } else if (
-      /\b(?:ask\s+me\s+(?:first|before)|prior\s+approval|prior\s+permission|(?:only\s+)?(?:if\s+i\s+approve|after\s+(?:my\s+)?approval)|with\s+my\s+permission|requires?\s+permission|puchh\s+ke)\b/i.test(
+      /\b(?:ask\s+me\s+(?:first|before)|prior\s+(?:\w+\s+)?approval|prior\s+(?:\w+\s+)?permission|(?:only\s+)?(?:if\s+i\s+approve|after\s+(?:my\s+)?approval)|with\s+my\s+permission|requires?\s+permission|puchh\s+ke)\b/i.test(
         clause
       )
     ) {

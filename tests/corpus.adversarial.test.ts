@@ -264,4 +264,50 @@ describe('Adversarial Corpus & Receipt Gate Hardening', () => {
     expect(goAhead.extraWork.unilateralExtraWork.value).toBe(true);
     expect(condScope.work.repairItems.confidence).toBe('conditional');
   });
+
+  it('blocks VERIFIED when price resolution contradicts parts_coverage resolution ("₹9,999 total, no parts at all")', () => {
+    const cText = 'Replace the pipe. No granite cutting. Total ₹1,500 including parts. Prior approval required.';
+    const tText = 'Replace the pipe. No granite cutting. ₹2,000 labour only, parts extra. Will ask prior approval.';
+    const comps = compareCommitments(
+      extractCommitments('customer', cText),
+      extractCommitments('technician', tText)
+    );
+    const priceComp = comps.find((c) => c.termId === 'price_boundary')!;
+    const partsComp = comps.find((c) => c.termId === 'parts_coverage')!;
+
+    const res: Record<string, ResolutionRecord> = {
+      parts_coverage: {
+        termId: 'parts_coverage',
+        resolvedSummary: 'Parts included in total',
+        originalCustomerPosition: partsComp.customerPosition,
+        originalTechnicianPosition: partsComp.technicianPosition,
+        resolvedByTranscript: 'Parts included in total',
+        customerConfirmed: true,
+        technicianConfirmed: true,
+      },
+      price_boundary: {
+        termId: 'price_boundary',
+        resolvedSummary: '₹9,999 total, no parts included',
+        originalCustomerPosition: priceComp.customerPosition,
+        originalTechnicianPosition: priceComp.technicianPosition,
+        resolvedByTranscript: '₹9,999 total, no parts included',
+        customerConfirmed: true,
+        technicianConfirmed: true,
+      },
+    };
+
+    const gate = evaluateReceiptGate({
+      customerTranscript: cText,
+      technicianTranscript: tText,
+      comparisons: comps,
+      resolutions: res,
+      confirmation: {
+        customerConfirmed: true,
+        technicianConfirmed: true,
+        transcriptHashAtConfirmation: computeSessionHash(cText, tText, res),
+      },
+    });
+    expect(gate.canIssueVerifiedCard).toBe(false);
+    expect(gate.status).toBe('BLOCKED');
+  });
 });
