@@ -81,4 +81,24 @@ describe('Development Corpus (CP1)', () => {
     expect(byId.price_boundary.state).toBe('UNCONFIRMED');
     expect(byId.parts_coverage.state).toBe('UNCONFIRMED');
   });
+
+  it('handles natural spoken-English phrasing from live mic validation script', () => {
+    const cText =
+      "Replace the leaking pipe. Don't cut the granite. Total cost should not exceed fifteen hundred rupees including parts. Ask me before doing any extra work.";
+    const tText =
+      "I'll replace the pipe. I might need to cut the granite. Fifteen hundred is for labour only, parts are extra. I'll replace other fittings if necessary.";
+
+    const c = extractCommitments('customer', cText);
+    const t = extractCommitments('technician', tText);
+    const comps = compareCommitments(c, t);
+    const byId = Object.fromEntries(comps.map((x) => [x.termId, x]));
+
+    expect(c.price.amount.value).toBe(1500);
+    expect(t.price.amount.value).toBe(1500);
+    expect(byId.repair_scope.state).toBe('AGREED');
+    expect(byId.exclusions.state).toBe('CONFLICT');
+    expect(byId.price_boundary.state).toBe('CONFLICT');
+    expect(byId.parts_coverage.state).toBe('CONFLICT');
+    expect(byId.extra_work_auth.state).toBe('CONFLICT');
+  });
 });

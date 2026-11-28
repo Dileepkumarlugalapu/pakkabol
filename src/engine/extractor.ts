@@ -72,13 +72,27 @@ export function findAmbiguousPhrase(text: string): string | null {
   return null;
 }
 
+function normalizeSpokenNumbers(text: string): string {
+  return text
+    .replace(/\b(?:one\s+thousand\s+five\s+hundred|fifteen\s+hundred)\b/gi, '1500')
+    .replace(/\b(?:one\s+thousand\s+eight\s+hundred|eighteen\s+hundred)\b/gi, '1800')
+    .replace(/\b(?:two\s+thousand\s+five\s+hundred|twenty[\s-]five\s+hundred)\b/gi, '2500')
+    .replace(/\b(?:twelve\s+hundred|one\s+thousand\s+two\s+hundred)\b/gi, '1200')
+    .replace(/\b(?:one\s+thousand)\b/gi, '1000')
+    .replace(/\b(?:two\s+thousand)\b/gi, '2000')
+    .replace(/\b(?:three\s+thousand)\b/gi, '3000')
+    .replace(/\b(?:five\s+hundred)\b/gi, '500')
+    .replace(/\b(?:eight\s+hundred)\b/gi, '800');
+}
+
 function extractAmount(clauses: string[]): {
   amount: ExtractedField<number | null>;
   isCap: ExtractedField<boolean>;
 } {
   let fallbackMatch: { numeric: number; clause: string; isVague: boolean; isCap: boolean } | null = null;
 
-  for (const clause of clauses) {
+  for (const rawClause of clauses) {
+    const clause = normalizeSpokenNumbers(rawClause);
     if (!PRICE_CONTEXT_RE.test(clause)) {
       continue;
     }
@@ -92,25 +106,26 @@ function extractAmount(clauses: string[]): {
       if (!Number.isNaN(numeric) && numeric > 0) {
         const hasCurrency = /(?:₹|rs\.?|inr|rupees|rupaye|\/-)/i.test(cleaned);
         const isVague = /\b(?:around|about|approx|approximately|roughly|lagbhag|estimate)\b/i.test(clause);
-        const isCap = /\b(?:max|maximum|under|within|at\s+most|not\s+more\s+than|se\s+zyada\s+nahi|se\s+kam)\b/i.test(
-          clause
-        );
+        const isCap =
+          /\b(?:max|maximum|under|within|at\s+most|not\s+(?:more\s+than|exceed)|should\s+not\s+exceed|se\s+zyada\s+nahi|se\s+kam)\b/i.test(
+            clause
+          );
         if (hasCurrency) {
           return {
             amount: {
               value: numeric,
               confidence: isVague ? 'conditional' : 'explicit',
-              sourcePhrase: clause,
+              sourcePhrase: rawClause,
             },
             isCap: {
               value: isCap,
               confidence: isCap ? 'explicit' : 'missing',
-              sourcePhrase: isCap ? clause : null,
+              sourcePhrase: isCap ? rawClause : null,
             },
           };
         }
         if (!fallbackMatch) {
-          fallbackMatch = { numeric, clause, isVague, isCap };
+          fallbackMatch = { numeric, clause: rawClause, isVague, isCap };
         }
       }
     }
@@ -280,7 +295,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   for (const clause of clauses) {
     const isNegated = NEGATION_RE.test(clause);
     if (
-      /\b(?:ask\s+me\s+first|prior\s+approval|prior\s+permission|only\s+if\s+i\s+approve|with\s+my\s+permission|requires?\s+permission|puchh\s+ke)\b/i.test(
+      /\b(?:ask\s+me\s+(?:first|before)|prior\s+approval|prior\s+permission|only\s+if\s+i\s+approve|with\s+my\s+permission|requires?\s+permission|puchh\s+ke)\b/i.test(
         clause
       )
     ) {
@@ -308,7 +323,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       unilateralConfidence = 'explicit';
       unilateralSource = clause;
     } else if (
-      /\b(?:if\s+needed.*?(?:replace|do|fix)|will\s+do\s+extra\s+work|replace\s+other\s+fittings\s+too|extra\s+work\s+if\s+needed)\b/i.test(
+      /\b(?:(?:if\s+needed|if\s+necessary).*?(?:replace|do|fix)|(?:replace|do|fix).*?(?:if\s+needed|if\s+necessary)|will\s+do\s+extra\s+work|replace\s+other\s+fittings\s+too|extra\s+work\s+if\s+needed)\b/i.test(
         clause
       )
     ) {
