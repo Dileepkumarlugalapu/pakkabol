@@ -4,17 +4,16 @@
     <meta charset="UTF-8" />
     <title>PakkaBol — Round 2 Pitch Deck</title>
     <style>
-      @page { size: A4 landscape; margin: 16mm; }
+      @page { size: A4 landscape; margin: 15mm; }
       body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; margin: 0; line-height: 1.45; }
-      .slide { page-break-after: always; padding: 12px 8px; }
+      .slide { page-break-after: always; padding: 10px 6px; }
       .slide:last-child { page-break-after: auto; }
       h1 { font-size: 28px; margin: 0 0 8px; color: #0f172a; }
-      h2 { font-size: 22px; margin: 0 0 12px; color: #1d4ed8; border-bottom: 2px solid #e5e7eb; padding-bottom: 6px; }
-      h3 { font-size: 16px; margin: 12px 0 4px; color: #0f766e; }
-      p, li { font-size: 14px; margin: 6px 0; }
+      h2 { font-size: 21px; margin: 0 0 12px; color: #1d4ed8; border-bottom: 2px solid #e5e7eb; padding-bottom: 6px; }
+      p, li { font-size: 13.5px; margin: 5px 0; }
       ul { padding-left: 20px; }
-      table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
-      th, td { border: 1px solid #d1d5db; padding: 8px 10px; text-align: left; }
+      table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+      th, td { border: 1px solid #d1d5db; padding: 7px 9px; text-align: left; vertical-align: top; }
       th { background: #f3f4f6; }
       .meta { font-size: 13px; color: #4b5563; margin-top: 14px; }
       .callout { background: #eff6ff; border-left: 4px solid #1d4ed8; padding: 10px 14px; margin: 10px 0; font-size: 14px; }
@@ -30,74 +29,85 @@
       <p class="meta">
         <strong>Theme:</strong> Livelihoods and small business &nbsp;|&nbsp;
         <strong>State:</strong> Odisha &nbsp;|&nbsp;
-        <strong>Build Type:</strong> Voice-first Round 2 Prototype (Zero API keys required)
+        <strong>Prototype:</strong> Voice-first, Dockerized, zero API keys required
       </p>
     </div>
 
     <div class="slide">
       <h2>1. The Problem: Verbal Repair Agreements Fail Silently</h2>
       <ul>
-        <li><strong>No written quotes in informal repair:</strong> Local plumbing, electrical, and appliance repairs rely almost entirely on brief verbal conversations at the doorstep.</li>
-        <li><strong>Same words, different expectations:</strong> A customer saying "₹1,500" assumes total cost including parts; a technician saying "₹1,500" often means labour only, with parts billed extra.</li>
-        <li><strong>Hidden damage &amp; scope creep:</strong> Technicians may assume cutting granite or replacing adjacent fittings is normal; customers expect strict boundaries and prior permission.</li>
-        <li><strong>Why a voice recorder isn't enough:</strong> Recording audio only proves who said what *after* a dispute erupts. It does not detect contradictions before work begins.</li>
+        <li><strong>Informal doorstep negotiations:</strong> Plumbers, electricians, mechanics, and appliance technicians rarely issue written quotes before starting work.</li>
+        <li><strong>Same numbers, incompatible meanings:</strong> "₹1,500" means total cost including parts to the customer, but labour-only (parts extra) to the technician.</li>
+        <li><strong>Unspoken boundaries &amp; extra work:</strong> Cutting granite/tiles or replacing adjacent fittings without prior approval triggers post-job arguments and payment deductions.</li>
+        <li><strong>Mutual harm:</strong> Customers feel overcharged; honest technicians lose trust, tips, and repeat referrals.</li>
       </ul>
     </div>
 
     <div class="slide">
-      <h2>2. Real-World Scenario &amp; How PakkaBol Solves It</h2>
+      <h2>2. Solution &amp; Product Demonstration Loop</h2>
       <table>
-        <tr><th>Step</th><th>What Happens</th><th>System Behavior</th></tr>
-        <tr><td>1. Customer Speaks</td><td>"Replace the leaking pipe. Don't cut the granite. Total including parts under ₹1,500. Extra work, ask me first."</td><td>Extracts repair scope, granite exclusion, ₹1,500 total cap, parts included, prior approval.</td></tr>
-        <tr><td>2. Technician Speaks</td><td>"I can replace the pipe. Granite may need cutting. ₹1,500 is labour only, parts extra. If needed, I'll replace other fittings."</td><td>Extracts scope, conditional granite cutting, ₹1,500 labour only, parts extra, unilateral extra work.</td></tr>
-        <tr><td>3. Mismatch Detection</td><td>PakkaBol compares both structured commitments across 5 critical dimensions.</td><td>Flags 4 conflicts (`exclusions`, `price_boundary`, `parts_coverage`, `extra_work_auth`) and <strong>LOCKS</strong> the Shared Job Card.</td></tr>
-        <tr><td>4. Neutral Intervention</td><td>PakkaBol speaks a neutral clarification question for the highest-priority conflict.</td><td>Parties clarify via voice/edit; both confirm resolved terms. Only then does the deterministic gate unlock <strong>VERIFIED</strong>.</td></tr>
+        <tr><th>Step</th><th>Interaction</th><th>PakkaBol Action</th></tr>
+        <tr><td>1. Customer Speaks</td><td>"Replace the leaking pipe. Don't cut the granite. Total under ₹1,500 including parts. Ask me before extra work."</td><td>Extracts scope, granite exclusion, ₹1,500 total cap, parts included, prior approval.</td></tr>
+        <tr><td>2. Technician Speaks</td><td>"I'll replace the pipe. Granite may need cutting. ₹1,500 is labour only, parts extra. I'll replace other fittings if necessary."</td><td>Extracts scope, conditional granite cutting, ₹1,500 labour-only, parts extra, unilateral extra work.</td></tr>
+        <tr><td>3. Mismatch Blocker</td><td>Compares 5 critical dimensions (`repair_scope`, `exclusions`, `price_boundary`, `parts_coverage`, `extra_work_auth`).</td><td>Flags 4 conflicts with exact quoted evidence and <strong>LOCKS</strong> the Shared Job Card (`BLOCKED`).</td></tr>
+        <tr><td>4. Neutral Intervention &amp; Gate</td><td>PakkaBol speaks a neutral clarification question aloud; parties resolve and both confirm.</td><td>Deterministic Receipt Gate unlocks <strong>VERIFIED</strong> only when all critical terms align and match the current transcript hash.</td></tr>
       </table>
     </div>
 
     <div class="slide">
-      <h2>3. Who It Is For &amp; Conservative Market Sizing</h2>
+      <h2>3. Why Voice Is Essential (Not a Form With a Mic Button)</h2>
       <ul>
-        <li><strong>Primary Users:</strong> Urban/semi-urban households booking local repairs AND independent repair technicians/micro-contractors who want protection against post-job payment disputes.</li>
-        <li><strong>TAM (India Urban Households):</strong> India has ~300M+ total households (Census of India / NSO); ~100M+ urban households regularly use paid home maintenance and appliance repair services.</li>
-        <li><strong>SAM (Smartphone-enabled Urban Repair Jobs):</strong> Focusing on Tier-1/Tier-2/Tier-3 cities (e.g., Bhubaneswar/Cuttack in Odisha and similar cities) where smartphones and UPI are standard (~40M+ urban households with frequent local service bookings).</li>
-        <li><strong>Initial Reachable Market (Year 1):</strong> Not all households are immediate users. Our initial target is <strong>5,000–15,000 active repair jobs/month</strong> via local hardware-store technician networks and resident welfare associations (RWAs) in 2–3 pilot neighborhoods.</li>
+        <li><strong>Doorstep reality:</strong> Technicians carry tools and inspect pipes/wires with wet or dusty hands; typing structured contracts on a phone is unrealistic.</li>
+        <li><strong>Low-friction bilingualism:</strong> Local workers think and negotiate in spoken Indian English, Hindi, or regional mixes ("granite mat kaatna", "samaan alag"), not legal checklists.</li>
+        <li><strong>Independent capture prevents anchoring:</strong> Each party speaks their own understanding naturally without copying the other's form fields—exposing silent assumptions before work begins.</li>
       </ul>
     </div>
 
     <div class="slide">
-      <h2>4. Technology &amp; Deterministic Safety Architecture</h2>
+      <h2>4. Target Users &amp; Defensible Market Opportunity</h2>
       <ul>
-        <li><strong>Voice Layer:</strong> Browser-native Web Speech API (`en-IN`, `hi-IN`, `en-US`) for speech-to-text and `speechSynthesis` for neutral spoken interventions.</li>
-        <li><strong>Commitment Extractor:</strong> Pure TypeScript rule, negation, and qualifier parser (distinguishes `₹1,500 total` vs `₹1,500 labour`, `no parts included`, `shouldn't cut`, `around` estimates, and Hinglish terms like `mat kaatna`, `samaan alag`).</li>
-        <li><strong>Deterministic Receipt Gate:</strong> No LLM or button click can mark a job `VERIFIED`. The gate verifies all 5 critical terms are `AGREED` or mutually resolved, and hashes transcripts + resolutions so any edit invalidates stale confirmations.</li>
+        <li><strong>Target Users:</strong> (1) Independent plumbers, electricians, and appliance technicians protecting their livelihoods from payment disputes; (2) Urban/semi-urban households hiring local repair workers.</li>
+        <li><strong>TAM (India Urban Households):</strong> ~300M+ total households in India (Census of India / NSO); ~100M+ urban households periodically hire home repair services.</li>
+        <li><strong>SAM (Smartphone + UPI Urban Repair):</strong> ~40M+ smartphone-using urban households in Tier-1/2/3 cities (e.g., Bhubaneswar/Cuttack in Odisha) booking local technicians directly.</li>
+        <li><strong>Initial Reachable Market (Year 1):</strong> Conservative pilot target of <strong>5,000–15,000 verified job cards/month</strong> across 2–3 neighborhoods via local hardware-store technician networks and RWAs—not assuming national adoption overnight.</li>
       </ul>
     </div>
 
     <div class="slide">
-      <h2>5. Dependencies, Cost Risks &amp; Fallback Strategy</h2>
+      <h2>5. Technical Architecture &amp; Deterministic Safety</h2>
+      <ul>
+        <li><strong>Frontend &amp; Voice Layer:</strong> React 18 + TypeScript + Vite served via Nginx in a single Docker container (port 3000), using browser `Web Speech API` (`en-IN`, `hi-IN`, `en-US`) and `speechSynthesis`.</li>
+        <li><strong>Semantic Commitment Engine:</strong> Pure TypeScript extractor &amp; 5-term comparator handling spoken numbers ("fifteen hundred"), self-revisions ("actually ₹1,800 total"), negations ("shouldn't cut", "no parts included"), and conditionality ("if necessary").</li>
+        <li><strong>Non-Bypassable Receipt Gate:</strong> No LLM, UI color, or single button click can set `VERIFIED`. Transcript edits compute a new session hash and immediately invalidate stale confirmations.</li>
+      </ul>
+    </div>
+
+    <div class="slide">
+      <h2>6. Dependencies, Costs &amp; Availability/Reliability Risks</h2>
       <table>
-        <tr><th>Dependency</th><th>Current Role</th><th>Cost / Availability Risk</th><th>Fallback / Mitigation</th></tr>
-        <tr><td>Browser Web Speech API</td><td>Zero-key voice capture (Chrome/Edge)</td><td>Not supported in Firefox; requires internet to reach browser vendor speech servers.</td><td>Explicit capability detection + honest error banner + manual transcript edit + visibly labeled Demo Sample mode.</td></tr>
-        <tr><td>Browser SpeechSynthesis</td><td>Spoken neutral intervention</td><td>Voice quality varies by OS/browser.</td><td>Intervention question is always displayed clearly as text on screen.</td></tr>
-        <tr><td>Optional Future LLM API</td><td>Not required in Round 2</td><td>Per-minute/token API cost and quota limits at scale.</td><td>Core engine runs 100% locally with zero keys; optional LLM would only assist edge-case phrasing, never override the deterministic gate.</td></tr>
+        <tr><th>Dependency</th><th>Zero-Key Status</th><th>Cost &amp; Availability Risk</th><th>Mitigation / Fallback</th></tr>
+        <tr><td>Browser Web Speech API</td><td>Zero developer API keys required</td><td>Chrome/Edge only (unsupported in Firefox); requires internet to reach browser speech servers; Hinglish accuracy varies.</td><td>Runtime capability check, honest error banners, editable transcripts, and visibly labeled Demo Sample mode.</td></tr>
+        <tr><td>Browser SpeechSynthesis</td><td>Zero keys, built into browser</td><td>Voice timbre varies across OS/devices.</td><td>Neutral intervention question is always rendered as clear text on screen.</td></tr>
+        <tr><td>Optional Future LLM / Whisper</td><td>Not required in Round 2</td><td>Cloud LLM/STT APIs incur per-minute/token costs and rate limits.</td><td>Core engine is 100% deterministic &amp; local; Round 3 can add local/on-device Whisper fallback without changing the deterministic gate.</td></tr>
       </table>
     </div>
 
     <div class="slide">
-      <h2>6. Launch &amp; Go-To-Market Plan</h2>
-      <ul>
-        <li><strong>Phase 1 — Hardware &amp; Plumbing Supply Hubs (Odisha Pilot):</strong> Partner with 10–15 neighborhood plumbing/hardware shops in Bhubaneswar where local technicians gather daily. Technicians adopt PakkaBol to prevent payment deductions and scope arguments.</li>
-        <li><strong>Phase 2 — RWA &amp; Apartment Gateways:</strong> Distribute QR/web links through Resident Welfare Associations so homeowners ask visiting technicians to do a 30-second PakkaBol check before starting work.</li>
-        <li><strong>Phase 3 — Growth Loop:</strong> Every verified Shared Job Card carries a simple "Verified with PakkaBol" summary that technicians can show to their next customer, driving organic word-of-mouth adoption.</li>
-      </ul>
+      <h2>7. Competitive Differentiation</h2>
+      <table>
+        <tr><th>Alternative</th><th>What It Does</th><th>Where PakkaBol Differs</th></tr>
+        <tr><td>Voice Recorder / Call Recording</td><td>Records raw audio passively.</td><td>Only useful *after* a fight; does not extract commitments or block mismatched expectations before work starts.</td></tr>
+        <tr><td>WhatsApp Text Messages</td><td>Manual typing of informal quotes.</td><td>Requires typing, rarely captures exclusions/extra-work rules, and doesn't detect contradictions automatically.</td></tr>
+        <tr><td>Marketplaces (Urban Company)</td><td>Fixed rate cards for platform-listed jobs.</td><td>Does not serve the vast majority of independent neighborhood technicians hired directly offline.</td></tr>
+      </table>
     </div>
 
     <div class="slide">
-      <h2>7. Prototype Status &amp; Round 3 Next Steps</h2>
+      <h2>8. Launch Strategy &amp; Future Roadmap</h2>
       <ul>
-        <li><strong>Completed in Round 2:</strong> Keyless Dockerized React+TypeScript app, 5-term commitment extractor/comparator, deterministic Receipt Gate, spoken intervention loop, and 20 automated tests across dev, held-out, and adversarial corpora.</li>
-        <li><strong>Round 3 Roadmap:</strong> Add local offline Whisper WASM/server fallback for Firefox &amp; low-connectivity areas, expand regional language packs (Odia/Hindi/Bengali), and add optional WhatsApp-shareable read-only job card summaries.</li>
+        <li><strong>Launch Phase 1 (Odisha Pilot):</strong> Partner with 10–15 neighborhood plumbing/hardware supply shops in Bhubaneswar where local technicians buy parts daily. Technicians adopt PakkaBol to avoid end-of-job payment deductions.</li>
+        <li><strong>Launch Phase 2 (RWA &amp; Household Pull):</strong> Share QR links with Resident Welfare Associations so homeowners run a 30-second PakkaBol check before repairs begin.</li>
+        <li><strong>Round 3 Roadmap:</strong> Add offline-capable local Whisper fallback (eliminating browser/internet dependency), expand Odia/Hindi/regional vocabulary, and add optional read-only WhatsApp job card sharing.</li>
       </ul>
     </div>
   </body>

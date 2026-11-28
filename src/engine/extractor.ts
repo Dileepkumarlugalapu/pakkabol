@@ -1,11 +1,13 @@
 import { ExtractedField, Party, PartyCommitments, PriceBasis } from './schema';
 
 const CLAUSE_SPLIT_RE =
-  /(?<=[.!?;])\s+|\s+(?:and|but|lekin|aur|par)\s+|\s+(?=without\b)|(?<!\bif\s+needed|\bif\s+necessary|\bif\s+required|\bwhen\s+needed),\s+/i;
+  /(?<=[.!?;])\s+|\s+(?:and|but|lekin|aur|par)\s+|\s+(?=without\b)|(?<!\bif\s+needed|\bif\s+necessary|\bif\s+required|\bwhen\s+needed|\bif\s+the\s+\w+\s+is\s+damaged),\s+/i;
 
 const AMBIGUOUS_PHRASES = [
   "we'll see",
   'we will see',
+  "we'll decide after opening",
+  'decide after opening',
   'do the usual',
   'fix everything',
   'about that much',
@@ -36,15 +38,17 @@ const EXCLUSION_TARGETS: TargetRule[] = [
   { tag: 'pipe_replacement', patterns: [/\bpipes?\b/i, /\bpipeline\b/i] },
   { tag: 'sink_repair', patterns: [/\bsink\b/i, /\bwashbasin\b/i] },
   { tag: 'other_fittings', patterns: [/\banything\s+else\b/i, /\bother\s+fittings?\b/i, /\bextra\s+work\b/i] },
+  { tag: 'general_cutting', patterns: [/\bcutting\b/i] },
 ];
 
 const NEGATION_RE =
   /\b(?:don't|dont|do\s+not|doesn't|does\s+not|didn't|did\s+not|won't|will\s+not|cannot|can't|cant|shouldn't|should\s+not|mustn't|must\s+not|needn't|need\s+not|never|no\s+need|no|not|without|avoid|mat|nahi|nahin|mana)\b/i;
 const CONDITIONAL_RE =
-  /\b(?:may|might|if\s+needed|if\s+necessary|if\s+it\s+is\s+damaged|possibly|agar\s+zaroorat|ho\s+sakta)\b/i;
+  /\b(?:may|might|could|if\s+needed|if\s+necessary|if\s+(?:it|the\s+\w+)\s+is\s+damaged|possibly|unless\s+i\s+ask|agar\s+zaroorat|ho\s+sakta)\b/i;
 const REPAIR_VERB_RE = /\b(?:replace|fix|repair|change|install|badal|theek|karna|karenge|kar\s+do)\b/i;
 const INVASIVE_VERB_RE =
   /\b(?:cut(?:ting)?|break(?:ing)?|drill(?:ing)?|damag(?:e|ing)|remov(?:e|ing)|tod|kaat|katna)\b/i;
+const REVISION_MARKER_RE = /\b(?:actually|wait|sorry|i\s+mean|make\s+it|correction|instead)\b/i;
 
 const PRICE_CONTEXT_RE =
   /(?:₹|rs\.?|inr|rupees|rupaye|\/-|\btotal\b|\blabour\b|\bmajdoori\b|\bcost\b|\bprice\b|\bestimate\b|\bmax(?:imum)?\b|\bunder\b|\bwithin\b|\baround\b|\babout\b|\bapprox\b|\blagbhag\b|\bcharge\b|\bbudget\b)/i;
@@ -89,14 +93,20 @@ function extractAmount(clauses: string[]): {
   amount: ExtractedField<number | null>;
   isCap: ExtractedField<boolean>;
 } {
-  let fallbackMatch: { numeric: number; clause: string; isVague: boolean; isCap: boolean } | null = null;
+  const candidates: {
+    numeric: number;
+    clause: string;
+    hasCurrency: boolean;
+    isVague: boolean;
+    isCap: boolean;
+    isRevision: boolean;
+  }[] = [];
 
   for (const rawClause of clauses) {
     const clause = normalizeSpokenNumbers(rawClause);
     if (!PRICE_CONTEXT_RE.test(clause)) {
       continue;
     }
-    // Strip dimension measurements like 100mm, 15cm, 2inch before matching price
     const cleaned = clause.replace(/\b\d+\s*(?:mm|cm|m|inch|inches|ft|kg|ml)\b/gi, '');
     const match = cleaned.match(
       /(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{3})+|\d{3,6})(?:\s*(?:\/-|rupees|rupaye|rs))?/i
@@ -105,43 +115,48 @@ function extractAmount(clauses: string[]): {
       const numeric = Number(match[1].replace(/,/g, ''));
       if (!Number.isNaN(numeric) && numeric > 0) {
         const hasCurrency = /(?:₹|rs\.?|inr|rupees|rupaye|\/-)/i.test(cleaned);
-        const isVague = /\b(?:around|about|approx|approximately|roughly|lagbhag|estimate)\b/i.test(clause);
+        const isVague =
+          /\b(?:around|about|approx|approximately|roughly|lagbhag|estimate|may\s+cost|might\s+cost|could\s+cost)\b/i.test(
+            clause
+          );
         const isCap =
           /\b(?:max|maximum|under|within|at\s+most|not\s+(?:more\s+than|exceed)|should\s+not\s+exceed|se\s+zyada\s+nahi|se\s+kam)\b/i.test(
             clause
           );
-        if (hasCurrency) {
-          return {
-            amount: {
-              value: numeric,
-              confidence: isVague ? 'conditional' : 'explicit',
-              sourcePhrase: rawClause,
-            },
-            isCap: {
-              value: isCap,
-              confidence: isCap ? 'explicit' : 'missing',
-              sourcePhrase: isCap ? rawClause : null,
-            },
-          };
-        }
-        if (!fallbackMatch) {
-          fallbackMatch = { numeric, clause: rawClause, isVague, isCap };
-        }
+        const isRevision = REVISION_MARKER_RE.test(clause);
+        candidates.push({
+          numeric,
+          clause: rawClause,
+          hasCurrency,
+          isVague,
+          isCap,
+          isRevision,
+        });
       }
     }
   }
 
-  if (fallbackMatch) {
+  if (candidates.length > 0) {
+    // Prefer explicit self-revision (latest), otherwise latest currency-marked match, otherwise first fallback
+    const revisions = candidates.filter((c) => c.isRevision);
+    const currencyMatches = candidates.filter((c) => c.hasCurrency);
+    const chosen =
+      revisions.length > 0
+        ? revisions[revisions.length - 1]
+        : currencyMatches.length > 0
+          ? currencyMatches[currencyMatches.length - 1]
+          : candidates[0];
+
     return {
       amount: {
-        value: fallbackMatch.numeric,
-        confidence: fallbackMatch.isVague ? 'conditional' : 'explicit',
-        sourcePhrase: fallbackMatch.clause,
+        value: chosen.numeric,
+        confidence: chosen.isVague ? 'conditional' : 'explicit',
+        sourcePhrase: chosen.clause,
       },
       isCap: {
-        value: fallbackMatch.isCap,
-        confidence: fallbackMatch.isCap ? 'explicit' : 'missing',
-        sourcePhrase: fallbackMatch.isCap ? fallbackMatch.clause : null,
+        value: chosen.isCap,
+        confidence: chosen.isCap ? 'explicit' : 'missing',
+        sourcePhrase: chosen.isCap ? chosen.clause : null,
       },
     };
   }
@@ -175,7 +190,6 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
     const isConditional = CONDITIONAL_RE.test(clause);
     const clauseAmbiguous = findAmbiguousPhrase(clause);
 
-    // Check ambiguous exclusion/invasive clause (e.g. "Cutting granite we'll see")
     if (clauseAmbiguous && INVASIVE_VERB_RE.test(clause)) {
       hasAmbiguousExclusion = true;
       ambiguousExclusionSource = clause;
@@ -186,6 +200,10 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       let matchedExclusion = false;
       for (const target of EXCLUSION_TARGETS) {
         if (target.patterns.some((p) => p.test(clause))) {
+          // Avoid adding generic general_cutting if a specific surface (granite_cutting) already matched
+          if (target.tag === 'general_cutting' && matchedExclusion) {
+            continue;
+          }
           uniquePush(exclusions, target.tag);
           uniquePush(exclusionSources, clause);
           matchedExclusion = true;
@@ -198,10 +216,17 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
 
     // 2. Check non-negated invasive actions
     if (!isNegated && INVASIVE_VERB_RE.test(clause)) {
+      let matchedSpecific = false;
       for (const target of EXCLUSION_TARGETS) {
         if (target.patterns.some((p) => p.test(clause))) {
+          if (target.tag === 'general_cutting' && matchedSpecific) {
+            continue;
+          }
           uniquePush(allowedActions, target.tag);
           uniquePush(allowedSources, clause);
+          if (target.tag !== 'general_cutting') {
+            matchedSpecific = true;
+          }
           if (isConditional) {
             allowedConditional = true;
           }
@@ -240,7 +265,10 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   let partsSource: string | null = null;
 
   for (const clause of clauses) {
-    const isApproxClause = /\b(?:estimate|around|about|approx|approximately|roughly|lagbhag)\b/i.test(clause);
+    const isApproxClause =
+      /\b(?:estimate|around|about|approx|approximately|roughly|lagbhag|may\s+cost|might\s+cost|could\s+cost)\b/i.test(
+        clause
+      );
     const isTotalNegated = /\b(?:not|no|nahi)\s+total\b|\btotal\s+will\s+be\s+more\b/i.test(clause);
 
     if (/\b(?:labour\s+only|only\s+labour|sirf\s+labour|majdoori|labour\s+charge|for\s+labour)\b/i.test(clause)) {
@@ -252,7 +280,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       basisConfidence = 'conditional';
       basisSource = clause;
     } else if (!isTotalNegated && /\b(?:total|all\s+inclusive|sab\s+milake)\b/i.test(clause)) {
-      if (basisValue !== 'estimate' && basisValue !== 'labour_only') {
+      if (basisValue !== 'estimate' && (basisValue !== 'labour_only' || REVISION_MARKER_RE.test(clause))) {
         basisValue = 'total';
         basisConfidence = 'explicit';
         basisSource = clause;
@@ -268,7 +296,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       partsConfidence = 'explicit';
       partsSource = clause;
     } else if (
-      /\b(?:including\s+parts|parts\s+included|with\s+parts|includes\s+parts|samaan\s+included|parts\s+ke\s+saath)\b/i.test(
+      /\b(?:including\s+(?:all\s+)?parts|parts\s+included|with\s+(?:all\s+)?parts|includes\s+(?:all\s+)?parts|samaan\s+included|parts\s+ke\s+saath)\b/i.test(
         clause
       )
     ) {
@@ -283,7 +311,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
     }
   }
 
-  // Extra-work authorization extraction (with negation protection!)
+  // Extra-work authorization extraction (with negation protection)
   let priorApprovalValue: boolean | null = null;
   let priorApprovalConfidence: ExtractedField<boolean | null>['confidence'] = 'missing';
   let priorApprovalSource: string | null = null;
@@ -295,12 +323,11 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   for (const clause of clauses) {
     const isNegated = NEGATION_RE.test(clause);
     if (
-      /\b(?:ask\s+me\s+(?:first|before)|prior\s+approval|prior\s+permission|only\s+if\s+i\s+approve|with\s+my\s+permission|requires?\s+permission|puchh\s+ke)\b/i.test(
+      /\b(?:ask\s+me\s+(?:first|before)|prior\s+approval|prior\s+permission|(?:only\s+)?(?:if\s+i\s+approve|after\s+(?:my\s+)?approval)|with\s+my\s+permission|requires?\s+permission|puchh\s+ke)\b/i.test(
         clause
       )
     ) {
       if (isNegated) {
-        // e.g. "No prior approval needed" / "Don't ask me first"
         priorApprovalValue = false;
         priorApprovalConfidence = 'explicit';
         priorApprovalSource = clause;
@@ -323,7 +350,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       unilateralConfidence = 'explicit';
       unilateralSource = clause;
     } else if (
-      /\b(?:(?:if\s+needed|if\s+necessary).*?(?:replace|do|fix)|(?:replace|do|fix).*?(?:if\s+needed|if\s+necessary)|will\s+do\s+extra\s+work|replace\s+other\s+fittings\s+too|extra\s+work\s+if\s+needed)\b/i.test(
+      /\b(?:(?:if\s+needed|if\s+necessary).*?(?:replace|do|fix)|(?:replace|do|fix).*?(?:if\s+needed|if\s+necessary)|replace\s+anything\s+necessary|will\s+do\s+extra\s+work|additional\s+work\s+will\s+be\s+charged\s+separately|replace\s+other\s+fittings\s+too|extra\s+work\s+if\s+needed)\b/i.test(
         clause
       )
     ) {

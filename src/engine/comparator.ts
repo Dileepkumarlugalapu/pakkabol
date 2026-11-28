@@ -116,7 +116,12 @@ function compareExclusions(c: PartyCommitments, t: PartyCommitments): TermCompar
   const tAllowed = t.work.allowedActions.value;
   const tExcl = t.work.exclusions.value;
 
-  const conflicts = cExcl.filter((item) => tAllowed.includes(item));
+  const conflicts = cExcl.filter(
+    (item) =>
+      tAllowed.includes(item) ||
+      (item === 'general_cutting' && tAllowed.some((a) => a.includes('cutting'))) ||
+      (item.includes('cutting') && tAllowed.includes('general_cutting'))
+  );
   if (conflicts.length > 0) {
     return {
       termId: 'exclusions',

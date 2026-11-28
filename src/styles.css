@@ -150,10 +150,53 @@ body {
   background: var(--surface);
   color: var(--text);
   padding: 8px 14px;
+  min-height: 40px;
   border-radius: 8px;
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.btn:focus-visible,
+.textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--customer);
+  outline-offset: 2px;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+@media (min-width: 768px) {
+  .stepper {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.step-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.step-pill.step-active {
+  border-color: var(--customer);
+  background: var(--customer-bg);
+  color: var(--customer);
+}
+
+.step-pill.step-done {
+  border-color: var(--agreed);
+  background: var(--agreed-bg);
+  color: var(--agreed);
 }
 
 .btn:disabled {

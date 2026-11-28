@@ -223,8 +223,31 @@ export default function App() {
     }));
   }
 
+  const [copiedCard, setCopiedCard] = useState(false);
+
   const hasBothStatements =
     customerTranscript.trim().length > 0 && technicianTranscript.trim().length > 0;
+  const hasCustomer = customerTranscript.trim().length > 0;
+  const hasTechnician = technicianTranscript.trim().length > 0;
+
+  function copyVerifiedJobCard() {
+    if (!gateResult.canIssueVerifiedCard) return;
+    const lines = [
+      'PakkaBol — Verified Shared Job Card',
+      ...comparisons.map((c) => {
+        const r = resolutions[c.termId];
+        return `- ${c.label}: ${r ? r.resolvedSummary : c.customerPosition}`;
+      }),
+      'Confirmed by: Customer & Technician',
+      'Note: Mutual clarity record, not a legal contract.',
+    ];
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(lines.join('\n')).then(() => {
+        setCopiedCard(true);
+        setTimeout(() => setCopiedCard(false), 2500);
+      });
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -266,6 +289,33 @@ export default function App() {
           {speechError}
         </div>
       )}
+
+      <nav aria-label="Agreement workflow steps" className="stepper">
+        <div className={`step-pill ${hasCustomer ? 'step-done' : 'step-active'}`}>
+          1. Customer Speaks
+        </div>
+        <div
+          className={`step-pill ${
+            hasTechnician ? 'step-done' : hasCustomer ? 'step-active' : ''
+          }`}
+        >
+          2. Technician Speaks
+        </div>
+        <div
+          className={`step-pill ${
+            hasBothStatements && !activeIntervention
+              ? 'step-done'
+              : hasBothStatements
+                ? 'step-active'
+                : ''
+          }`}
+        >
+          3. Compare &amp; Resolve
+        </div>
+        <div className={`step-pill ${gateResult.canIssueVerifiedCard ? 'step-done' : ''}`}>
+          4. Verified Job Card
+        </div>
+      </nav>
 
       <section className="grid-2">
         <div className="card card-customer">
@@ -457,14 +507,24 @@ export default function App() {
             </section>
           )}
 
-          <section className={`receipt-box receipt-${gateResult.status}`}>
+          <section
+            className={`receipt-box receipt-${gateResult.status}`}
+            aria-live="polite"
+          >
             <div className="party-header">
               <h2 style={{ margin: 0 }}>
                 5. Shared Job Card — Status: {gateResult.status}
               </h2>
-              <span className={`state-badge state-${gateResult.canIssueVerifiedCard ? 'AGREED' : 'CONFLICT'}`}>
-                {gateResult.canIssueVerifiedCard ? 'VERIFIED' : 'LOCKED'}
-              </span>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {gateResult.canIssueVerifiedCard && (
+                  <button type="button" className="btn" onClick={copyVerifiedJobCard}>
+                    {copiedCard ? '✓ Copied' : 'Copy Job Card'}
+                  </button>
+                )}
+                <span className={`state-badge state-${gateResult.canIssueVerifiedCard ? 'AGREED' : 'CONFLICT'}`}>
+                  {gateResult.canIssueVerifiedCard ? 'VERIFIED' : 'LOCKED'}
+                </span>
+              </div>
             </div>
 
             {!gateResult.canIssueVerifiedCard ? (
