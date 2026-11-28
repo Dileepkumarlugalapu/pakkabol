@@ -3,7 +3,11 @@ import { compareCommitments } from '../src/engine/comparator';
 import { FROZEN_KITCHEN_PIPE_DEMO } from '../src/engine/demoScenarios';
 import { extractCommitments } from '../src/engine/extractor';
 import { selectNextIntervention } from '../src/engine/intervention';
-import { computeSessionHash, evaluateReceiptGate } from '../src/engine/receiptGate';
+import {
+  computeResolutionHash,
+  computeSessionHash,
+  evaluateReceiptGate,
+} from '../src/engine/receiptGate';
 import { ResolutionRecord, TermId } from '../src/engine/schema';
 
 describe('End-to-End 10-Step Agreement & Receipt Gate Workflow', () => {
@@ -51,6 +55,12 @@ describe('End-to-End 10-Step Agreement & Receipt Gate Workflow', () => {
         resolvedByTranscript: resolutionTextByTerm[comp.termId],
         customerConfirmed: true,
         technicianConfirmed: true,
+        summaryHash: computeResolutionHash({
+          termId: comp.termId,
+          resolvedSummary: resolutionTextByTerm[comp.termId],
+          originalCustomerPosition: comp.customerPosition,
+          originalTechnicianPosition: comp.technicianPosition,
+        }),
       };
     }
 
@@ -70,6 +80,8 @@ describe('End-to-End 10-Step Agreement & Receipt Gate Workflow', () => {
       confirmation: {
         customerConfirmed: true,
         technicianConfirmed: true,
+        customerConfirmedAt: '2026-11-28T10:00:00.000Z',
+        technicianConfirmedAt: '2026-11-28T10:00:05.000Z',
         transcriptHashAtConfirmation: verifiedHash,
       },
     });

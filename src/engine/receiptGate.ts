@@ -85,7 +85,7 @@ export function isResolutionValidForComparison(
   if (!res.customerConfirmed || !res.technicianConfirmed) return false;
   if (res.originalCustomerPosition !== comp.customerPosition) return false;
   if (res.originalTechnicianPosition !== comp.technicianPosition) return false;
-  if (res.summaryHash && res.summaryHash !== computeResolutionHash(res)) {
+  if (!res.summaryHash || res.summaryHash !== computeResolutionHash(res)) {
     return false;
   }
 
@@ -246,12 +246,27 @@ export function evaluateReceiptGate(params: {
     resolutions as Record<string, ResolutionRecord>
   );
 
+  const cAt = confirmation.customerConfirmedAt?.trim() ?? '';
+  const tAt = confirmation.technicianConfirmedAt?.trim() ?? '';
+  const cTime = Date.parse(cAt);
+  const tTime = Date.parse(tAt);
+  const hasDistinctSequentialConfirmation =
+    cAt.length > 0 &&
+    tAt.length > 0 &&
+    cAt !== tAt &&
+    !Number.isNaN(cTime) &&
+    !Number.isNaN(tTime) &&
+    tTime >= cTime;
+
   if (
     !confirmation.customerConfirmed ||
     !confirmation.technicianConfirmed ||
+    !hasDistinctSequentialConfirmation ||
     confirmation.transcriptHashAtConfirmation !== currentHash
   ) {
-    reasons.push('Both parties must explicitly confirm the current terms.');
+    reasons.push(
+      'Both parties must sequentially confirm the current terms (Customer first, then Technician).'
+    );
     return {
       status: 'INCOMPLETE',
       canIssueVerifiedCard: false,

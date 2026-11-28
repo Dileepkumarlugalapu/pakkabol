@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { extractCommitments } from '../src/engine/extractor';
 import { compareCommitments } from '../src/engine/comparator';
-import { computeSessionHash, evaluateReceiptGate } from '../src/engine/receiptGate';
+import {
+  computeResolutionHash,
+  computeSessionHash,
+  evaluateReceiptGate,
+} from '../src/engine/receiptGate';
 import { ResolutionRecord } from '../src/engine/schema';
 
 describe('Adversarial Corpus & Receipt Gate Hardening', () => {
@@ -284,15 +288,27 @@ describe('Adversarial Corpus & Receipt Gate Hardening', () => {
         resolvedByTranscript: 'Parts included in total',
         customerConfirmed: true,
         technicianConfirmed: true,
+        summaryHash: computeResolutionHash({
+          termId: 'parts_coverage',
+          resolvedSummary: 'Parts included in total',
+          originalCustomerPosition: partsComp.customerPosition,
+          originalTechnicianPosition: partsComp.technicianPosition,
+        }),
       },
       price_boundary: {
         termId: 'price_boundary',
-        resolvedSummary: '₹9,999 total, no parts included',
+        resolvedSummary: '₹9,999 total, no parts at all',
         originalCustomerPosition: priceComp.customerPosition,
         originalTechnicianPosition: priceComp.technicianPosition,
-        resolvedByTranscript: '₹9,999 total, no parts included',
+        resolvedByTranscript: '₹9,999 total, no parts at all',
         customerConfirmed: true,
         technicianConfirmed: true,
+        summaryHash: computeResolutionHash({
+          termId: 'price_boundary',
+          resolvedSummary: '₹9,999 total, no parts at all',
+          originalCustomerPosition: priceComp.customerPosition,
+          originalTechnicianPosition: priceComp.technicianPosition,
+        }),
       },
     };
 
@@ -304,10 +320,87 @@ describe('Adversarial Corpus & Receipt Gate Hardening', () => {
       confirmation: {
         customerConfirmed: true,
         technicianConfirmed: true,
+        customerConfirmedAt: '2026-11-28T10:00:00.000Z',
+        technicianConfirmedAt: '2026-11-28T10:00:05.000Z',
         transcriptHashAtConfirmation: computeSessionHash(cText, tText, res),
       },
     });
     expect(gate.canIssueVerifiedCard).toBe(false);
     expect(gate.status).toBe('BLOCKED');
+  });
+
+  it('rejects ResolutionRecord missing summaryHash', () => {
+    const cText = 'Replace the pipe. No granite cutting. Total ₹1,500 including parts. Prior approval required.';
+    const tText = 'Replace the pipe. No granite cutting. Total ₹1,800 including parts. Will ask prior approval.';
+    const comps = compareCommitments(
+      extractCommitments('customer', cText),
+      extractCommitments('technician', tText)
+    );
+    const priceComp = comps.find((c) => c.termId === 'price_boundary')!;
+    const res: Record<string, ResolutionRecord> = {
+      price_boundary: {
+        termId: 'price_boundary',
+        resolvedSummary: '₹1,650 total',
+        originalCustomerPosition: priceComp.customerPosition,
+        originalTechnicianPosition: priceComp.technicianPosition,
+        resolvedByTranscript: '₹1,650 total',
+        customerConfirmed: true,
+        technicianConfirmed: true,
+      },
+    };
+    const gate = evaluateReceiptGate({
+      customerTranscript: cText,
+      technicianTranscript: tText,
+      comparisons: comps,
+      resolutions: res,
+      confirmation: {
+        customerConfirmed: true,
+        technicianConfirmed: true,
+        customerConfirmedAt: '2026-11-28T10:00:00.000Z',
+        technicianConfirmedAt: '2026-11-28T10:00:05.000Z',
+        transcriptHashAtConfirmation: computeSessionHash(cText, tText, res),
+      },
+    });
+    expect(gate.canIssueVerifiedCard).toBe(false);
+    expect(gate.status).toBe('BLOCKED');
+  });
+
+  it('rejects VERIFIED when confirmation timestamps are missing or identical', () => {
+    const cText = 'Replace the leaking pipe. No granite cutting. Total ₹1,800 including parts. Prior approval required.';
+    const tText = 'Replace the leaking pipe. No granite cutting. Total ₹1,800 including parts. Will ask prior approval.';
+    const comps = compareCommitments(
+      extractCommitments('customer', cText),
+      extractCommitments('technician', tText)
+    );
+    const hash = computeSessionHash(cText, tText, {});
+
+    const missingTs = evaluateReceiptGate({
+      customerTranscript: cText,
+      technicianTranscript: tText,
+      comparisons: comps,
+      resolutions: {},
+      confirmation: {
+        customerConfirmed: true,
+        technicianConfirmed: true,
+        transcriptHashAtConfirmation: hash,
+      },
+    });
+    const identicalTs = evaluateReceiptGate({
+      customerTranscript: cText,
+      technicianTranscript: tText,
+      comparisons: comps,
+      resolutions: {},
+      confirmation: {
+        customerConfirmed: true,
+        technicianConfirmed: true,
+        customerConfirmedAt: '2026-11-28T10:00:00.000Z',
+        technicianConfirmedAt: '2026-11-28T10:00:00.000Z',
+        transcriptHashAtConfirmation: hash,
+      },
+    });
+    expect(missingTs.canIssueVerifiedCard).toBe(false);
+    expect(missingTs.status).toBe('INCOMPLETE');
+    expect(identicalTs.canIssueVerifiedCard).toBe(false);
+    expect(identicalTs.status).toBe('INCOMPLETE');
   });
 });

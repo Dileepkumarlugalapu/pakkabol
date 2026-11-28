@@ -36,7 +36,7 @@ Open **http://localhost:3000** in **Google Chrome** or **Microsoft Edge**.
 
 ```bash
 npm install
-npm test        # Runs 32 Vitest unit, adversarial & workflow tests
+npm test        # Runs 35 Vitest unit, adversarial & workflow tests
 npm run build   # TypeScript check + Vite production build
 npm run dev     # Starts dev server on http://localhost:3000
 ```

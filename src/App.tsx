@@ -266,7 +266,8 @@ export default function App() {
       'PakkaBol — Verified Shared Job Card',
       ...comparisons.map((c) => {
         const r = resolutions[c.termId];
-        return `- ${c.label}: ${r ? r.resolvedSummary : c.customerPosition}`;
+        const valid = isResolutionValidForComparison(c, r, resolutions);
+        return `- ${c.label}: ${valid && r ? r.resolvedSummary : c.customerPosition}`;
       }),
       'Confirmed by: Customer & Technician',
       'Note: Mutual clarity record, not a legal contract.',

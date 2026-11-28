@@ -294,7 +294,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
     }
 
     if (
-      /\b(?:no\s+parts\s+included|parts\s+(?:are\s+)?extra|parts\s+(?:are\s+)?not\s+included|excluding\s+parts|without\s+parts|plus\s+(?:whatever\s+)?parts|material\s+extra|parts\s+alag|samaan\s+alag)\b/i.test(
+      /\b(?:no\s+parts(?:\s+at\s+all|\s+included)?|parts\s+(?:are\s+)?extra|parts\s+(?:are\s+)?(?:not\s+included|unincluded)|excluding\s+parts|without\s+parts|plus\s+(?:whatever\s+)?parts|material\s+extra|parts\s+alag|samaan\s+alag)\b/i.test(
         clause
       )
     ) {

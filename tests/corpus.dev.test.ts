@@ -30,6 +30,8 @@ describe('Development Corpus (CP1)', () => {
       confirmation: {
         customerConfirmed: true,
         technicianConfirmed: true,
+        customerConfirmedAt: '2026-11-28T10:00:00.000Z',
+        technicianConfirmedAt: '2026-11-28T10:00:05.000Z',
         transcriptHashAtConfirmation: computeSessionHash(cText, tText, {}),
       },
     });
@@ -61,6 +63,8 @@ describe('Development Corpus (CP1)', () => {
       confirmation: {
         customerConfirmed: true,
         technicianConfirmed: true,
+        customerConfirmedAt: '2026-11-28T10:00:00.000Z',
+        technicianConfirmedAt: '2026-11-28T10:00:05.000Z',
         transcriptHashAtConfirmation: computeSessionHash(cText, tText, {}),
       },
     });
