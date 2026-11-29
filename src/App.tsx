@@ -627,7 +627,9 @@ export default function App() {
 
             <p className="disclaimer">
               Note: PakkaBol is a spoken-clarity and mismatch-prevention job card, not a legally
-              binding contract.
+              binding contract. Privacy: Browser Web Speech API streams mic audio to your browser
+              vendor&apos;s speech service; transcripts remain in-memory only (not saved to disk or
+              any database) and clear on refresh or Start Over.
             </p>
           </section>
         </>

@@ -46,7 +46,7 @@ npm run dev     # Starts dev server on http://localhost:3000
 ## Voice Technology & Known Limitations
 
 - **Supported Browsers:** Google Chrome and Microsoft Edge (desktop & Android) support the browser-native `Web Speech API` (`SpeechRecognition` / `webkitSpeechRecognition`) and `speechSynthesis` with zero developer API keys. Firefox does not support Web Speech API recognition.
-- **Internet Requirement:** While no API key is needed, Chrome/Edge Web Speech API streams audio to the browser vendor's speech service. If offline or mic permission is denied, PakkaBol surfaces an explicit error and lets you re-record, edit the transcript, or load the **visibly labeled Demo Sample (Scripted — Not Live Mic)**.
+- **Internet & Privacy:** While no API key is needed, Chrome/Edge Web Speech API streams mic audio to the browser vendor's speech service. Transcripts stay in React in-memory state only (no `localStorage`, no database, no server storage) and clear on page refresh or **Start Over**. If offline or mic permission is denied, PakkaBol surfaces an explicit error and lets you re-record, edit the transcript, or load the **visibly labeled Demo Sample (Scripted — Not Live Mic)**.
 - **Scope:** Currently scoped to home plumbing repair commitments (work scope, exclusions, price/coverage, parts inclusion, extra-work authorization). The Shared Job Card is a clarity tool, not a legally binding contract.
 - **Confirmation Model:** Because PakkaBol runs on a single shared doorstep device with no login/accounts, mutual confirmation is enforced as a **sequential two-step handoff** (Customer confirms first, then Technician confirms with a distinct timestamp), not cryptographic party identity authentication.
 
