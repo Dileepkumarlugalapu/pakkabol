@@ -353,6 +353,7 @@ export default function App() {
         </div>
       </nav>
 
+      <main>
       <section className="grid-2">
         <div className="card card-customer">
           <div className="party-header">
@@ -629,11 +630,13 @@ export default function App() {
               Note: PakkaBol is a spoken-clarity and mismatch-prevention job card, not a legally
               binding contract. Privacy: Browser Web Speech API streams mic audio to your browser
               vendor&apos;s speech service; transcripts remain in-memory only (not saved to disk or
-              any database) and clear on refresh or Start Over.
+              any database) and clear on refresh or Start Over. Clicking Copy Job Card writes the
+              verified summary to your OS clipboard.
             </p>
           </section>
         </>
       )}
+      </main>
     </div>
   );
 }
