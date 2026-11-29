@@ -2,112 +2,540 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>PakkaBol — Round 2 Pitch Deck</title>
+    <title>PakkaBol — Pitch Deck</title>
     <style>
-      @page { size: A4 landscape; margin: 15mm; }
-      body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; margin: 0; line-height: 1.45; }
-      .slide { page-break-after: always; padding: 10px 6px; }
-      .slide:last-child { page-break-after: auto; }
-      h1 { font-size: 28px; margin: 0 0 8px; color: #0f172a; }
-      h2 { font-size: 21px; margin: 0 0 12px; color: #1d4ed8; border-bottom: 2px solid #e5e7eb; padding-bottom: 6px; }
-      p, li { font-size: 13.5px; margin: 5px 0; }
-      ul { padding-left: 20px; }
-      table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
-      th, td { border: 1px solid #d1d5db; padding: 7px 9px; text-align: left; vertical-align: top; }
-      th { background: #f3f4f6; }
-      .meta { font-size: 13px; color: #4b5563; margin-top: 14px; }
-      .callout { background: #eff6ff; border-left: 4px solid #1d4ed8; padding: 10px 14px; margin: 10px 0; font-size: 14px; }
+      @page {
+        size: 13.333in 7.5in;
+        margin: 0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        color: #0f172a;
+        background: #ffffff;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .slide {
+        width: 13.333in;
+        height: 7.5in;
+        padding: 0.55in 0.7in;
+        page-break-after: always;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        position: relative;
+        overflow: hidden;
+      }
+      .slide:last-child {
+        page-break-after: auto;
+      }
+      .slide-dark {
+        background: linear-gradient(135deg, #0b132b 0%, #1c2541 100%);
+        color: #ffffff;
+      }
+      .slide-light {
+        background: #f8fafc;
+        color: #0f172a;
+      }
+      .kicker {
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #2563eb;
+        margin-bottom: 8px;
+      }
+      .slide-dark .kicker {
+        color: #60a5fa;
+      }
+      h1 {
+        font-size: 52px;
+        line-height: 1.1;
+        margin: 0 0 16px;
+        font-weight: 800;
+      }
+      h2 {
+        font-size: 34px;
+        line-height: 1.18;
+        margin: 0 0 18px;
+        font-weight: 800;
+        color: #0f172a;
+      }
+      .slide-dark h2 {
+        color: #ffffff;
+      }
+      .subtitle {
+        font-size: 22px;
+        line-height: 1.4;
+        color: #cbd5e1;
+        max-width: 9.5in;
+        margin: 0;
+      }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 28px;
+        flex: 1;
+        align-items: center;
+      }
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 22px;
+        flex: 1;
+        align-items: stretch;
+      }
+      .grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 18px;
+        flex: 1;
+        align-items: stretch;
+      }
+      .card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 24px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+      }
+      .card-navy {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 16px;
+        padding: 24px;
+        color: #f8fafc;
+      }
+      .card-blue {
+        border-top: 6px solid #2563eb;
+      }
+      .card-red {
+        border-top: 6px solid #dc2626;
+        background: #fef2f2;
+        border-color: #fecaca;
+      }
+      .card-amber {
+        border-top: 6px solid #d97706;
+        background: #fffbeb;
+        border-color: #fde68a;
+      }
+      .card-green {
+        border-top: 6px solid #16a34a;
+        background: #f0fdf4;
+        border-color: #bbf7d0;
+      }
+      .card h3 {
+        margin: 0 0 10px;
+        font-size: 20px;
+        font-weight: 700;
+      }
+      .card p,
+      .card li,
+      .card-navy p,
+      .card-navy li {
+        font-size: 16px;
+        line-height: 1.5;
+        margin: 6px 0;
+      }
+      .quote-big {
+        font-size: 22px;
+        font-weight: 600;
+        line-height: 1.4;
+        margin: 10px 0;
+      }
+      .badge {
+        display: inline-block;
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .badge-red {
+        background: #fee2e2;
+        color: #b91c1c;
+      }
+      .badge-green {
+        background: #dcfce7;
+        color: #15803d;
+      }
+      .badge-blue {
+        background: #dbeafe;
+        color: #1d4ed8;
+      }
+      .badge-amber {
+        background: #fef3c7;
+        color: #b45309;
+      }
+      .step-num {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: #2563eb;
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        font-weight: 800;
+        margin-bottom: 14px;
+      }
+      .footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 13px;
+        color: #64748b;
+        border-top: 1px solid #e2e8f0;
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .slide-dark .footer {
+        color: #94a3b8;
+        border-top-color: #334155;
+      }
+      .ui-mockup {
+        background: #ffffff;
+        border: 2px solid #cbd5e1;
+        border-radius: 16px;
+        padding: 20px;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+      }
+      .ui-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 10px 14px;
+        border-radius: 10px;
+        margin-bottom: 10px;
+        border: 1px solid #e2e8f0;
+        font-size: 15px;
+      }
+      .big-stat {
+        font-size: 36px;
+        font-weight: 800;
+        color: #2563eb;
+        margin-bottom: 6px;
+      }
     </style>
   </head>
   <body>
-    <div class="slide">
-      <h1>PakkaBol</h1>
-      <p style="font-size: 18px; font-weight: 600; color: #0f766e;">A two-party spoken agreement mismatch blocker for home repair.</p>
-      <div class="callout">
-        <strong>One-Line Promise:</strong> Understand it before the repair starts. Catch spoken disagreements on scope, exclusions, price coverage, and extra work before they become disputes.
+    <!-- SLIDE 1: COVER -->
+    <div class="slide slide-dark">
+      <div>
+        <div class="kicker">India Runs on Voice · Scaler × Wispr Flow Hackathon</div>
       </div>
-      <p class="meta">
-        <strong>Theme:</strong> Livelihoods and small business &nbsp;|&nbsp;
-        <strong>State:</strong> Odisha &nbsp;|&nbsp;
-        <strong>Prototype:</strong> Voice-first, Dockerized, zero API keys required
-      </p>
+      <div class="grid-2">
+        <div>
+          <h1>PakkaBol</h1>
+          <p class="subtitle" style="font-size: 28px; color: #f8fafc; font-weight: 700; margin-bottom: 14px;">
+            Don&apos;t just agree. Make sure you both mean the same thing.
+          </p>
+          <p class="subtitle">
+            A voice-first, two-party agreement mismatch blocker for local repair work—catching hidden conflicts on scope, exclusions, price coverage, and extra work before the job begins.
+          </p>
+          <div style="margin-top: 24px; display: flex; gap: 12px; flex-wrap: wrap;">
+            <span class="badge badge-blue">Theme: Livelihoods &amp; Small Business</span>
+            <span class="badge badge-amber">State: Odisha</span>
+            <span class="badge badge-green">Zero API Keys Required</span>
+          </div>
+        </div>
+        <div class="card-navy" style="border-left: 6px solid #2563eb;">
+          <div class="kicker">The Core Promise</div>
+          <p class="quote-big" style="color: #ffffff;">
+            “₹1,500 total including parts” ≠ “₹1,500 labour only, parts extra.”
+          </p>
+          <p style="color: #cbd5e1;">
+            Both parties said ₹1,500. Both thought they agreed. PakkaBol detects the mismatch aloud and blocks the Shared Job Card until both resolve and confirm.
+          </p>
+        </div>
+      </div>
+      <div class="footer">
+        <span>PakkaBol · Round 2 Prototype</span>
+        <span>01 / 09</span>
+      </div>
     </div>
 
-    <div class="slide">
-      <h2>1. The Problem: Verbal Repair Agreements Fail Silently</h2>
-      <ul>
-        <li><strong>Informal doorstep negotiations:</strong> Plumbers, electricians, mechanics, and appliance technicians rarely issue written quotes before starting work.</li>
-        <li><strong>Same numbers, incompatible meanings:</strong> "₹1,500" means total cost including parts to the customer, but labour-only (parts extra) to the technician.</li>
-        <li><strong>Unspoken boundaries &amp; extra work:</strong> Cutting granite/tiles or replacing adjacent fittings without prior approval triggers post-job arguments and payment deductions.</li>
-        <li><strong>Mutual harm:</strong> Customers feel overcharged; honest technicians lose trust, tips, and repeat referrals.</li>
-      </ul>
+    <!-- SLIDE 2: THE PROBLEM -->
+    <div class="slide slide-light">
+      <div>
+        <div class="kicker">01 · The Problem</div>
+        <h2>Two people agree to ₹1,500. Neither agrees on what ₹1,500 means.</h2>
+      </div>
+      <div class="grid-2">
+        <div class="card card-blue">
+          <span class="badge badge-blue">Customer Expects</span>
+          <p class="quote-big">“Replace the leaking pipe. Don&apos;t cut the granite. Total under ₹1,500 including parts. Ask me before extra work.”</p>
+          <ul>
+            <li><strong>Price boundary:</strong> ₹1,500 is the maximum total cap.</li>
+            <li><strong>Parts:</strong> Included in ₹1,500.</li>
+            <li><strong>Damage rule:</strong> Granite must not be cut.</li>
+          </ul>
+        </div>
+        <div class="card card-amber">
+          <span class="badge badge-amber">Technician Proposes</span>
+          <p class="quote-big">“I&apos;ll replace the pipe. Granite may need cutting. ₹1,500 is labour only, parts extra. I&apos;ll replace other fittings if needed.”</p>
+          <ul>
+            <li><strong>Price boundary:</strong> ₹1,500 is labour only.</li>
+            <li><strong>Parts:</strong> Billed separately on top.</li>
+            <li><strong>Scope:</strong> Granite cutting &amp; extra fittings open.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card card-red" style="padding: 14px 20px; margin-top: 14px;">
+        <strong>Result without PakkaBol:</strong> Both start work believing they agreed. Disputes erupt at billing time—costing customers surprise money and honest technicians trust and repeat referrals.
+      </div>
+      <div class="footer">
+        <span>Problem: Verbal doorstep repair agreements fail silently</span>
+        <span>02 / 09</span>
+      </div>
     </div>
 
-    <div class="slide">
-      <h2>2. Solution &amp; Product Demonstration Loop</h2>
-      <table>
-        <tr><th>Step</th><th>Interaction</th><th>PakkaBol Action</th></tr>
-        <tr><td>1. Customer Speaks</td><td>"Replace the leaking pipe. Don't cut the granite. Total under ₹1,500 including parts. Ask me before extra work."</td><td>Extracts scope, granite exclusion, ₹1,500 total cap, parts included, prior approval.</td></tr>
-        <tr><td>2. Technician Speaks</td><td>"I'll replace the pipe. Granite may need cutting. ₹1,500 is labour only, parts extra. I'll replace other fittings if necessary."</td><td>Extracts scope, conditional granite cutting, ₹1,500 labour-only, parts extra, unilateral extra work.</td></tr>
-        <tr><td>3. Mismatch Blocker</td><td>Compares 5 critical dimensions (`repair_scope`, `exclusions`, `price_boundary`, `parts_coverage`, `extra_work_auth`).</td><td>Flags 4 conflicts with exact quoted evidence and <strong>LOCKS</strong> the Shared Job Card (`BLOCKED`).</td></tr>
-        <tr><td>4. Neutral Intervention &amp; Gate</td><td>PakkaBol speaks a neutral clarification question aloud; parties resolve and both confirm.</td><td>Deterministic Receipt Gate unlocks <strong>VERIFIED</strong> only when all critical terms align and match the current transcript hash.</td></tr>
-      </table>
+    <!-- SLIDE 3: THE PAKKABOL MOMENT (HERO) -->
+    <div class="slide slide-light">
+      <div>
+        <div class="kicker">02 · The PakkaBol Moment (Hero Product View)</div>
+        <h2>Same number. Different agreement. Job card blocked before work starts.</h2>
+      </div>
+      <div class="grid-2" style="grid-template-columns: 1.15fr 0.85fr;">
+        <div class="ui-mockup">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <strong style="font-size: 17px;">Commitment Comparison &amp; Evidence</strong>
+            <span class="badge badge-red">GATE: BLOCKED</span>
+          </div>
+          <div class="ui-row" style="background: #f0fdf4; border-color: #bbf7d0;">
+            <span><strong>Repair Work Scope</strong> · Pipe replacement</span>
+            <span class="badge badge-green">AGREED</span>
+          </div>
+          <div class="ui-row" style="background: #fef2f2; border-color: #fecaca;">
+            <span><strong>Exclusions</strong> · Don&apos;t cut granite vs May cut granite</span>
+            <span class="badge badge-red">CONFLICT</span>
+          </div>
+          <div class="ui-row" style="background: #fef2f2; border-color: #fecaca;">
+            <span><strong>Price &amp; Coverage</strong> · ₹1,500 total vs ₹1,500 labour</span>
+            <span class="badge badge-red">CONFLICT</span>
+          </div>
+          <div class="ui-row" style="background: #fef2f2; border-color: #fecaca;">
+            <span><strong>Parts Inclusion</strong> · Included vs Extra</span>
+            <span class="badge badge-red">CONFLICT</span>
+          </div>
+          <div class="ui-row" style="background: #fef2f2; border-color: #fecaca; margin-bottom: 0;">
+            <span><strong>Extra-Work Auth</strong> · Ask first vs If needed</span>
+            <span class="badge badge-red">CONFLICT</span>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 16px;">
+          <div class="card card-amber">
+            <h3>Neutral Spoken Intervention</h3>
+            <p>“The customer stated ₹1,500 max (total), while the technician stated ₹1,500 (labour only). What is the agreed amount and coverage?”</p>
+          </div>
+          <div class="card card-green">
+            <h3>Deterministic Receipt Gate</h3>
+            <p>A <strong>VERIFIED</strong> Shared Job Card cannot be issued until every critical term is compatible, resolved, and sequentially confirmed by both parties.</p>
+          </div>
+        </div>
+      </div>
+      <div class="footer">
+        <span>Solution: Mismatch detection + neutral intervention + deterministic gate</span>
+        <span>03 / 09</span>
+      </div>
     </div>
 
-    <div class="slide">
-      <h2>3. Why Voice Is Essential (Not a Form With a Mic Button)</h2>
-      <ul>
-        <li><strong>Doorstep reality:</strong> Technicians carry tools and inspect pipes/wires with wet or dusty hands; typing structured contracts on a phone is unrealistic.</li>
-        <li><strong>Low-friction bilingualism:</strong> Local workers think and negotiate in spoken Indian English, Hindi, or regional mixes ("granite mat kaatna", "samaan alag"), not legal checklists.</li>
-        <li><strong>Independent capture prevents anchoring:</strong> Each party speaks their own understanding naturally without copying the other's form fields—exposing silent assumptions before work begins.</li>
-      </ul>
+    <!-- SLIDE 4: HOW IT WORKS -->
+    <div class="slide slide-light">
+      <div>
+        <div class="kicker">03 · How It Works</div>
+        <h2>Speak → Compare → Resolve → Confirm</h2>
+      </div>
+      <div class="grid-4">
+        <div class="card card-blue">
+          <div class="step-num">1</div>
+          <h3>Speak Independently</h3>
+          <p>Customer and technician each speak their own expectations into the mic in Indian English or Hindi/Hinglish—without copying each other.</p>
+        </div>
+        <div class="card card-red">
+          <div class="step-num" style="background: #dc2626;">2</div>
+          <h3>Compare 5 Terms</h3>
+          <p>PakkaBol extracts and compares <strong>Repair Scope, Exclusions, Price Boundary, Parts Coverage,</strong> and <strong>Extra-Work Auth</strong>.</p>
+        </div>
+        <div class="card card-amber">
+          <div class="step-num" style="background: #d97706;">3</div>
+          <h3>Resolve Mismatches</h3>
+          <p>Neutral voice prompt asks about only the conflicting or unconfirmed terms—preserving the original statements for transparency.</p>
+        </div>
+        <div class="card card-green">
+          <div class="step-num" style="background: #16a34a;">4</div>
+          <h3>Sequential Confirm</h3>
+          <p>Customer confirms first, then Technician confirms. Any transcript edit immediately invalidates stale confirmations.</p>
+        </div>
+      </div>
+      <div class="footer">
+        <span>Workflow: Guided 4-step resolution on a single shared device</span>
+        <span>04 / 09</span>
+      </div>
     </div>
 
-    <div class="slide">
-      <h2>4. Target Users &amp; Market Opportunity</h2>
-      <ul>
-        <li><strong>Target Users:</strong> (1) Independent plumbers, electricians, and appliance technicians protecting their livelihoods from payment disputes; (2) Urban and semi-urban households hiring local repair workers directly offline.</li>
-        <li><strong>Market Scope (Qualitative, Conservative):</strong> India's urban home-maintenance economy relies predominantly on informal doorstep verbal agreements rather than written contracts. Smartphone + UPI adoption in Tier-1/2/3 cities (including Bhubaneswar/Cuttack in Odisha) makes a browser-based spoken check accessible on devices technicians already carry.</li>
-        <li><strong>Initial Reachable Market (Pilot Focus):</strong> Rather than assuming nationwide adoption, our initial go-to-market targets neighborhood plumbing/hardware supply hubs and Resident Welfare Associations (RWAs) in 2–3 pilot localities.</li>
-      </ul>
+    <!-- SLIDE 5: WHY VOICE -->
+    <div class="slide slide-light">
+      <div>
+        <div class="kicker">04 · Why Voice-First Is Essential</div>
+        <h2>Repair work happens with hands. Agreements happen through speech.</h2>
+      </div>
+      <div class="grid-3">
+        <div class="card card-blue">
+          <div class="big-stat">Hands Busy</div>
+          <h3>Doorstep Reality</h3>
+          <p>Plumbers, electricians, and appliance technicians carry tools with wet or dusty hands. Typing written quotes on a small screen creates friction and abandonment.</p>
+        </div>
+        <div class="card card-blue">
+          <div class="big-stat">No Jargon</div>
+          <h3>Natural Speech &amp; Bilingualism</h3>
+          <p>Users speak naturally in Indian English or Hinglish (e.g., <em>“fifteen hundred”</em>, <em>“granite mat kaatna”</em>, <em>“samaan alag”</em>) without needing to write legal English.</p>
+        </div>
+        <div class="card card-blue">
+          <div class="big-stat">Unanchored</div>
+          <h3>Independent Capture</h3>
+          <p>Separate speaking turns prevent the second speaker from blindly agreeing to a pre-filled form, exposing hidden assumptions before tools come out.</p>
+        </div>
+      </div>
+      <div class="footer">
+        <span>Users: Urban/semi-urban households &amp; independent repair technicians</span>
+        <span>05 / 09</span>
+      </div>
     </div>
 
-    <div class="slide">
-      <h2>5. Technical Architecture &amp; Deterministic Safety</h2>
-      <ul>
-        <li><strong>Frontend &amp; Voice Layer:</strong> React 18 + TypeScript + Vite served via Nginx in a single Docker container (port 3000), using browser `Web Speech API` (`en-IN`, `hi-IN`, `en-US`) and `speechSynthesis`.</li>
-        <li><strong>Semantic Commitment Engine:</strong> Deterministic TypeScript rule, negation, and qualifier parser handling spoken numbers ("fifteen hundred"), self-revisions ("actually ₹1,800 total"), negations ("shouldn't cut", "no parts included"), and conditionality ("if necessary").</li>
-        <li><strong>Default-Deny Receipt Gate:</strong> No LLM, UI color, or single button click can set `VERIFIED`. The gate requires all 5 critical terms to be explicitly `AGREED` or resolved, rejects unknown states or mutual omissions on exclusions, and invalidates stale confirmations on any transcript edit.</li>
-      </ul>
+    <!-- SLIDE 6: TECHNOLOGY -->
+    <div class="slide slide-light">
+      <div>
+        <div class="kicker">05 · Technical Architecture</div>
+        <h2>Voice-first capture. Deterministic at the decision gate.</h2>
+      </div>
+      <div class="grid-3">
+        <div class="card card-blue">
+          <h3>1. Browser Voice Layer</h3>
+          <ul>
+            <li>React 18 + TypeScript + Vite (served via Nginx in Docker on port 3000).</li>
+            <li>Browser <code>Web Speech API</code> (<code>en-IN</code>, <code>hi-IN</code>, <code>en-US</code>) + <code>speechSynthesis</code>.</li>
+            <li>Zero API keys or <code>.env</code> required to launch.</li>
+          </ul>
+        </div>
+        <div class="card card-amber">
+          <h3>2. Semantic Extractor &amp; Comparator</h3>
+          <ul>
+            <li>Handles spoken numbers (<em>“fifteen hundred”</em>), self-revisions (<em>“actually ₹1,800”</em>), negations (<em>“shouldn&apos;t cut”</em>, <em>“no parts at all”</em>), and conditionality.</li>
+            <li>Assigns <code>AGREED</code>, <code>CONFLICT</code>, <code>UNCONFIRMED</code>, or <code>AMBIGUOUS</code>.</li>
+          </ul>
+        </div>
+        <div class="card card-green">
+          <h3>3. Default-Deny Receipt Gate</h3>
+          <ul>
+            <li><strong>36/36</strong> automated Vitest tests (dev, held-out, adversarial, E2E).</li>
+            <li>Re-extracts resolutions, cross-checks price↔parts, binds <code>summaryHash</code> &amp; sequential timestamps.</li>
+            <li>No LLM or UI click can bypass the gate.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer">
+        <span>Architecture: Uncertain speech separated from deterministic agreement rules</span>
+        <span>06 / 09</span>
+      </div>
     </div>
 
-    <div class="slide">
-      <h2>6. Dependencies, Costs &amp; Availability/Reliability Risks</h2>
-      <table>
-        <tr><th>Dependency</th><th>Zero-Key Status</th><th>Cost &amp; Availability Risk</th><th>Mitigation / Fallback</th></tr>
-        <tr><td>Browser Web Speech API</td><td>Zero developer API keys required</td><td>Chrome/Edge only (unsupported in Firefox); requires internet to reach browser speech servers; Hinglish accuracy varies.</td><td>Runtime capability check, honest error banners, editable transcripts, and visibly labeled Demo Sample mode.</td></tr>
-        <tr><td>Browser SpeechSynthesis</td><td>Zero keys, built into browser</td><td>Voice timbre varies across OS/devices.</td><td>Neutral intervention question is always rendered as clear text on screen.</td></tr>
-        <tr><td>Optional Future LLM / Whisper</td><td>Not required in Round 2</td><td>Cloud LLM/STT APIs incur per-minute/token costs and rate limits.</td><td>Core engine is 100% deterministic &amp; local; Round 3 can add local/on-device Whisper fallback without changing the deterministic gate.</td></tr>
-      </table>
+    <!-- SLIDE 7: DEPENDENCIES & HONEST LIMITATIONS -->
+    <div class="slide slide-light">
+      <div>
+        <div class="kicker">06 · Dependencies, Risks &amp; Honest Limitations</div>
+        <h2>Built to work without API keys. Not without trade-offs.</h2>
+      </div>
+      <div class="grid-3">
+        <div class="card card-amber">
+          <h3>Browser Speech Dependency</h3>
+          <p><strong>Risk:</strong> Chrome/Edge &amp; Safari support <code>Web Speech API</code>, but Firefox does not, and Brave may block Google&apos;s speech endpoint.</p>
+          <p><strong>Mitigation:</strong> Runtime capability check, explicit error banners, editable transcripts, and visibly labeled Demo Sample mode.</p>
+        </div>
+        <div class="card card-amber">
+          <h3>Connectivity &amp; Privacy</h3>
+          <p><strong>Risk:</strong> Browser speech recognition requires internet to stream audio to the browser vendor&apos;s speech service; Hinglish/noisy accuracy varies.</p>
+          <p><strong>Mitigation:</strong> Disclosed in UI &amp; README; transcripts stay in-memory only (cleared on refresh/Start Over); zero server DB.</p>
+        </div>
+        <div class="card card-blue">
+          <h3>Future Cost &amp; Scope Limits</h3>
+          <p><strong>Cost Risk:</strong> Adding cloud LLM/STT later introduces per-minute API costs.</p>
+          <p><strong>Boundary:</strong> Core engine is 100% local &amp; free; Shared Job Card is a clarity tool, not a legally binding contract or identity proof.</p>
+        </div>
+      </div>
+      <div class="footer">
+        <span>Dependencies: Zero developer secrets; transparent browser &amp; ASR trade-offs</span>
+        <span>07 / 09</span>
+      </div>
     </div>
 
-    <div class="slide">
-      <h2>7. Competitive Differentiation</h2>
-      <table>
-        <tr><th>Alternative</th><th>What It Does</th><th>Where PakkaBol Differs</th></tr>
-        <tr><td>Voice Recorder / Call Recording</td><td>Records raw audio passively.</td><td>Only useful *after* a fight; does not extract commitments or block mismatched expectations before work starts.</td></tr>
-        <tr><td>WhatsApp Text Messages</td><td>Manual typing of informal quotes.</td><td>Requires typing, rarely captures exclusions/extra-work rules, and doesn't detect contradictions automatically.</td></tr>
-        <tr><td>Marketplaces (Urban Company)</td><td>Fixed rate cards for platform-listed jobs.</td><td>Does not serve the vast majority of independent neighborhood technicians hired directly offline.</td></tr>
-      </table>
+    <!-- SLIDE 8: WHY PAKKABOL IS DIFFERENT -->
+    <div class="slide slide-light">
+      <div>
+        <div class="kicker">07 · Competitive Differentiation</div>
+        <h2>Recording remembers what was said. PakkaBol checks if both understood the same thing.</h2>
+      </div>
+      <div class="grid-4">
+        <div class="card">
+          <h3>Voice Recorder</h3>
+          <p>Captures raw audio passively.</p>
+          <p style="color: #dc2626;"><strong>Gap:</strong> Only useful after an argument; never flags conflicting expectations beforehand.</p>
+        </div>
+        <div class="card">
+          <h3>WhatsApp Chat</h3>
+          <p>Manual typed quotes.</p>
+          <p style="color: #dc2626;"><strong>Gap:</strong> Requires typing; rarely covers exclusions, parts, or extra-work approval.</p>
+        </div>
+        <div class="card">
+          <h3>Service Marketplaces</h3>
+          <p>Fixed platform rate cards.</p>
+          <p style="color: #dc2626;"><strong>Gap:</strong> Excludes independent neighborhood technicians hired directly offline.</p>
+        </div>
+        <div class="card card-green">
+          <h3>PakkaBol</h3>
+          <p>Two-party spoken commitment blocker.</p>
+          <p style="color: #15803d;"><strong>Edge:</strong> Detects same-number / different-meaning conflicts and gates verification.</p>
+        </div>
+      </div>
+      <div class="footer">
+        <span>Differentiation: Mismatch prevention, not passive transcription</span>
+        <span>08 / 09</span>
+      </div>
     </div>
 
-    <div class="slide">
-      <h2>8. Launch Strategy &amp; Future Roadmap</h2>
-      <ul>
-        <li><strong>Launch Phase 1 (Odisha Pilot):</strong> Partner with 10–15 neighborhood plumbing/hardware supply shops in Bhubaneswar where local technicians buy parts daily. Technicians adopt PakkaBol to avoid end-of-job payment deductions.</li>
-        <li><strong>Launch Phase 2 (RWA &amp; Household Pull):</strong> Share QR links with Resident Welfare Associations so homeowners run a 30-second PakkaBol check before repairs begin.</li>
-        <li><strong>Round 3 Roadmap:</strong> Add offline-capable local Whisper fallback (eliminating browser/internet dependency), expand Odia/Hindi/regional vocabulary, and add optional read-only WhatsApp job card sharing.</li>
-      </ul>
+    <!-- SLIDE 9: LAUNCH PLAN & ROADMAP -->
+    <div class="slide slide-dark">
+      <div>
+        <div class="kicker">08 · Launch Plan &amp; Round 3 Roadmap</div>
+        <h2>Start locally in Odisha. Validate trust before scaling.</h2>
+      </div>
+      <div class="grid-3">
+        <div class="card-navy" style="border-top: 5px solid #2563eb;">
+          <span class="badge badge-blue">Phase 1 · Odisha Pilot</span>
+          <h3 style="margin-top: 12px;">Hardware &amp; Plumbing Hubs</h3>
+          <p>Partner with neighborhood plumbing &amp; hardware supply shops in Bhubaneswar where local technicians gather daily. Position PakkaBol as protection against end-of-job payment deductions.</p>
+        </div>
+        <div class="card-navy" style="border-top: 5px solid #16a34a;">
+          <span class="badge badge-green">Phase 2 · Household Pull</span>
+          <h3 style="margin-top: 12px;">RWA &amp; QR Distribution</h3>
+          <p>Share simple QR links through Resident Welfare Associations so homeowners run a 30-second PakkaBol check on high-risk or parts-heavy repairs before work begins.</p>
+        </div>
+        <div class="card-navy" style="border-top: 5px solid #d97706;">
+          <span class="badge badge-amber">Phase 3 · Round 3 Rigor</span>
+          <h3 style="margin-top: 12px;">Correction Cycle</h3>
+          <p>Build full conversation-timeline state (proposals, corrections, withdrawals), measure False <code>VERIFIED</code> rate on real field recordings, and evaluate Quick Capture UX.</p>
+        </div>
+      </div>
+      <div class="footer">
+        <span>PakkaBol · Understand it before the repair starts.</span>
+        <span>09 / 09</span>
+      </div>
     </div>
   </body>
 </html>
