@@ -105,4 +105,22 @@ describe('Development Corpus (CP1)', () => {
     expect(byId.parts_coverage.state).toBe('CONFLICT');
     expect(byId.extra_work_auth.state).toBe('CONFLICT');
   });
+
+  it('handles unpunctuated real Safari Web Speech transcripts with ASR "lab only"', () => {
+    const cText =
+      "Replace the leaking pipe don't cut the granite total cost should not exceed ₹1500 including parts ask me before doing any extra work";
+    const tText =
+      'I will replace the pipe I might need to cut the granite 1500 rupees for lab only parts are extra I will replace other fittings if necessary';
+
+    const c = extractCommitments('customer', cText);
+    const t = extractCommitments('technician', tText);
+    const comps = compareCommitments(c, t);
+    const byId = Object.fromEntries(comps.map((x) => [x.termId, x]));
+
+    expect(byId.repair_scope.state).toBe('AGREED');
+    expect(byId.exclusions.state).toBe('CONFLICT');
+    expect(byId.price_boundary.state).toBe('CONFLICT');
+    expect(byId.parts_coverage.state).toBe('CONFLICT');
+    expect(byId.extra_work_auth.state).toBe('CONFLICT');
+  });
 });

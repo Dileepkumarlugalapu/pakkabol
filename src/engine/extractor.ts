@@ -1,7 +1,7 @@
 import { ExtractedField, Party, PartyCommitments, PriceBasis } from './schema';
 
 const CLAUSE_SPLIT_RE =
-  /(?<=[.!?;])\s+|\s+(?:and|but|lekin|aur|par)\s+|\s+(?=without\b)|\s+(?=\b(?:actually|wait|sorry|i\s+mean|make\s+it)\b)|\s+(?=\bno,?\s+(?:₹|rs\.?|inr|\d))|(?<!\bif\s+needed|\bif\s+necessary|\bif\s+required|\bwhen\s+needed|\bif\s+the\s+\w+\s+is\s+damaged),\s+/i;
+  /(?<=[.!?;])\s+|\s+(?:and|but|lekin|aur|par)\s+|\s+(?=without\b)|\s+(?=\b(?:actually|wait|sorry|i\s+mean|make\s+it)\b)|\s+(?=\bno,?\s+(?:₹|rs\.?|inr|\d))|(?<!\bif\s+needed,|\bif\s+necessary,|\bif\s+required,)\s+(?=\b(?:don't|do\s+not|i\s+will|i'll|i\s+might|i\s+may|total\s+cost|ask\s+me\s+(?:before|first)|any\s+extra\s+work|parts\s+(?:are\s+)?extra)\b)|(?<!\bif\s+needed|\bif\s+necessary|\bif\s+required|\bwhen\s+needed|\bif\s+the\s+\w+\s+is\s+damaged),\s+/i;
 
 const AMBIGUOUS_PHRASES = [
   "we'll see",
@@ -272,7 +272,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       );
     const isTotalNegated = /\b(?:not|no|nahi)\s+total\b|\btotal\s+will\s+be\s+more\b/i.test(clause);
 
-    if (/\b(?:labour\s+only|only\s+labour|sirf\s+labour|majdoori|labour\s+charge|for\s+labour|just\s+labour)\b/i.test(clause)) {
+    if (/\b(?:(?:lab|labor|labour)\s+only|only\s+(?:lab|labor|labour)|sirf\s+labour|majdoori|labour\s+charge|for\s+(?:lab|labor|labour)|just\s+(?:lab|labor|labour))\b/i.test(clause)) {
       basisValue = 'labour_only';
       basisConfidence = 'explicit';
       basisSource = clause;
