@@ -1,3 +1,14 @@
+import {
+  INDIC_AMBIGUOUS_PHRASES,
+  INDIC_LABOUR_ONLY_RE,
+  INDIC_NEGATION_RE,
+  INDIC_PARTS_EXTRA_RE,
+  INDIC_PARTS_INCLUDED_RE,
+  INDIC_PRIOR_APPROVAL_RE,
+  INDIC_UNILATERAL_EXTRA_RE,
+  normalizeIndicNumbers,
+  normalizeIndicUnicode,
+} from './indicParser';
 import { runRevisionPass } from './revisionPass';
 import { ExtractedField, Party, PartyCommitments, PriceBasis } from './schema';
 
@@ -16,6 +27,7 @@ const AMBIGUOUS_PHRASES = [
   'baad mein dekhenge',
   'jo bhi lagega',
   'sab theek kar dena',
+  ...INDIC_AMBIGUOUS_PHRASES,
 ];
 
 interface TargetRule {
@@ -24,35 +36,38 @@ interface TargetRule {
 }
 
 const REPAIR_TARGETS: TargetRule[] = [
-  { tag: 'pipe_replacement', patterns: [/\b(?:leaking\s+)?pipes?\b/i, /\bpipeline\b/i] },
-  { tag: 'tap_replacement', patterns: [/\btaps?\b/i, /\bfaucet\b/i, /\bnal\b/i] },
+  { tag: 'pipe_replacement', patterns: [/\b(?:leaking\s+)?pipes?\b/i, /\bpipeline\b/i, /పైపు/, /ಪೈಪ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'gas_refill', patterns: [/\bgas\s+refill\b/i, /గ్యాస్\s+రీఫిల్/, /ಗ್ಯಾಸ್\s+ರೀಫಿಲ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'motor_repair', patterns: [/\bmotor\b/i, /మోటార్/, /ಮೋಟಾರ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'tap_replacement', patterns: [/\btaps?\b/i, /\bfaucet\b/i, /\bnal\b/i, /ట్యాప్/, /ಟ್ಯಾಪ್/] }, // Kannada PENDING_NATIVE_REVIEW
   { tag: 'valve_replacement', patterns: [/\bvalves?\b/i, /\bstopcock\b/i] },
   { tag: 'fittings_replacement', patterns: [/\b(?:other\s+)?fittings?\b/i, /\bjoints?\b/i, /\bconnectors?\b/i] },
   { tag: 'sink_repair', patterns: [/\bsink\b/i, /\bwashbasin\b/i] },
 ];
 
 const EXCLUSION_TARGETS: TargetRule[] = [
-  { tag: 'granite_cutting', patterns: [/\bgranite\b/i, /\bslab\b/i, /\bcountertop\b/i, /\bmarble\b/i] },
-  { tag: 'tile_damage', patterns: [/\btiles?\b/i, /\bwall\b/i] },
-  { tag: 'tap_replacement', patterns: [/\btaps?\b/i, /\bfaucet\b/i, /\bnal\b/i] },
+  { tag: 'granite_cutting', patterns: [/\bgranite\b/i, /\bslab\b/i, /\bcountertop\b/i, /\bmarble\b/i, /గ్రానైట్/, /ಗ್ರಾನೈಟ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'tile_damage', patterns: [/\btiles?\b/i, /\bwall\b/i, /టైల్స్/, /ಟೈಲ್ಸ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'tap_replacement', patterns: [/\btaps?\b/i, /\bfaucet\b/i, /\bnal\b/i, /ట్యాప్/, /ಟ್ಯಾಪ್/] }, // Kannada PENDING_NATIVE_REVIEW
   { tag: 'valve_replacement', patterns: [/\bvalves?\b/i] },
-  { tag: 'pipe_replacement', patterns: [/\bpipes?\b/i, /\bpipeline\b/i] },
+  { tag: 'pipe_replacement', patterns: [/\bpipes?\b/i, /\bpipeline\b/i, /పైపు/, /ಪೈಪ್/] }, // Kannada PENDING_NATIVE_REVIEW
   { tag: 'sink_repair', patterns: [/\bsink\b/i, /\bwashbasin\b/i] },
   { tag: 'other_fittings', patterns: [/\banything\s+else\b/i, /\bother\s+fittings?\b/i, /\bextra\s+work\b/i] },
-  { tag: 'general_cutting', patterns: [/\bcutting\b/i] },
+  { tag: 'general_cutting', patterns: [/\bcutting\b/i, /కట్/, /ಕಟ್/] }, // Kannada PENDING_NATIVE_REVIEW
 ];
 
 const NEGATION_RE =
   /\b(?:don't|dont|do\s+not|doesn't|does\s+not|didn't|did\s+not|won't|will\s+not|cannot|can't|cant|shouldn't|should\s+not|mustn't|must\s+not|needn't|need\s+not|never|no\s+need|no|not|without|avoid|mat|nahi|nahin|mana)\b/i;
 const CONDITIONAL_RE =
   /\b(?:may|might|could|if\s+needed|if\s+necessary|only\s+if\s+necessary|if\s+possible|if\s+(?:it|the\s+\w+)\s+is\s+damaged|possibly|unless\s+i\s+ask|unless\s+it\s+cannot\s+be\s+repaired|agar\s+zaroorat|ho\s+sakta)\b/i;
-const REPAIR_VERB_RE = /\b(?:replace|fix|repair|change|install|badal|theek|karna|karenge|kar\s+do)\b/i;
+const REPAIR_VERB_RE =
+  /(?:\b(?:replace|fix|repair|change|install|refill|badal|theek|karna|karenge|kar\s+do|kavali|madtini)\b|కావాలి|మార్చాలి|చేయాలి|ಮಾಡ್ತೀನಿ|ಬದಲಾಯಿಸಿ)/i; // Kannada PENDING_NATIVE_REVIEW
 const INVASIVE_VERB_RE =
-  /\b(?:cut(?:ting)?|break(?:ing)?|drill(?:ing)?|damag(?:e|ing)|remov(?:e|ing)|tod|kaat|katna)\b/i;
+  /(?:\b(?:cut(?:ting)?|break(?:ing)?|drill(?:ing)?|damag(?:e|ing)|remov(?:e|ing)|tod|kaat|katna)\b|కట్|పగలగొట్ట|ಕಟ್|ಒಡೆಯ)/i; // Kannada PENDING_NATIVE_REVIEW
 const REVISION_MARKER_RE = /\b(?:actually|wait|sorry|i\s+mean|make\s+it|correction|instead)\b/i;
 
 const PRICE_CONTEXT_RE =
-  /(?:₹|rs\.?|inr|rupees|rupaye|\/-|\btotal\b|\blabour\b|\bmajdoori\b|\bcost\b|\bprice\b|\bestimate\b|\bmax(?:imum)?\b|\bunder\b|\bwithin\b|\baround\b|\babout\b|\bapprox\b|\blagbhag\b|\bcharge\b|\bbudget\b)/i;
+  /(?:₹|rs\.?|inr|rupees|rupaye|\/-|\btotal\b|\blabour\b|\bmajdoori\b|\bkooli\b|\bkalipi\b|\bmotham\b|\bseri\b|\bbere\b|\bveru\b|\bparts\b|\bmatra\b|\bmatrame\b|\bcost\b|\bprice\b|\bestimate\b|\bmax(?:imum)?\b|\bunder\b|\bwithin\b|\baround\b|\babout\b|\bapprox\b|\blagbhag\b|\bcharge\b|\bbudget\b)/i;
 
 function splitClauses(text: string): string[] {
   return text
@@ -78,7 +93,8 @@ export function findAmbiguousPhrase(text: string): string | null {
 }
 
 function normalizeSpokenNumbers(text: string): string {
-  return text
+  const indicNormalized = normalizeIndicNumbers(text);
+  return indicNormalized
     .replace(/\b(?:one\s+thousand\s+five\s+hundred|fifteen\s+hundred)\b/gi, '1500')
     .replace(/\b(?:one\s+thousand\s+eight\s+hundred|eighteen\s+hundred)\b/gi, '1800')
     .replace(/\b(?:two\s+thousand\s+five\s+hundred|twenty[\s-]five\s+hundred)\b/gi, '2500')
@@ -109,7 +125,11 @@ function extractAmount(
   for (const rawClause of clauses) {
     const clause = normalizeSpokenNumbers(rawClause);
     const hadSpokenNumber = clause !== rawClause;
-    if (!PRICE_CONTEXT_RE.test(clause) && !hadSpokenNumber && !allowBareRevisedAmount) {
+    const hasIndicPriceCue =
+      INDIC_PARTS_INCLUDED_RE.test(clause) ||
+      INDIC_PARTS_EXTRA_RE.test(clause) ||
+      INDIC_LABOUR_ONLY_RE.test(clause);
+    if (!PRICE_CONTEXT_RE.test(clause) && !hadSpokenNumber && !allowBareRevisedAmount && !hasIndicPriceCue) {
       continue;
     }
     const cleaned = clause.replace(/\b\d+\s*(?:mm|cm|m|inch|inches|ft|kg|ml)\b/gi, '');
@@ -173,7 +193,7 @@ function extractAmount(
 }
 
 export function extractCommitments(party: Party, rawTranscript: string): PartyCommitments {
-  const trimmed = rawTranscript.trim();
+  const trimmed = normalizeIndicUnicode(rawTranscript).trim();
   const revision = runRevisionPass(trimmed);
   const clauses = splitClauses(revision.activeTranscript);
 
@@ -192,7 +212,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   let allowedConditional = false;
 
   for (const clause of clauses) {
-    const isNegated = NEGATION_RE.test(clause);
+    const isNegated = NEGATION_RE.test(clause) || INDIC_NEGATION_RE.test(clause);
     const isConditional = CONDITIONAL_RE.test(clause);
     const clauseAmbiguous = findAmbiguousPhrase(clause);
 
@@ -277,7 +297,12 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       );
     const isTotalNegated = /\b(?:not|no|nahi)\s+total\b|\btotal\s+will\s+be\s+more\b/i.test(clause);
 
-    if (/\b(?:(?:lab|labor|labour)\s+only|only\s+(?:lab|labor|labour)|sirf\s+labour|majdoori|labour\s+charge|for\s+(?:lab|labor|labour)|just\s+(?:lab|labor|labour))\b/i.test(clause)) {
+    if (
+      /\b(?:(?:lab|labor|labour)\s+only|only\s+(?:lab|labor|labour)|sirf\s+labour|majdoori|labour\s+charge|for\s+(?:lab|labor|labour)|just\s+(?:lab|labor|labour))\b/i.test(
+        clause
+      ) ||
+      INDIC_LABOUR_ONLY_RE.test(clause)
+    ) {
       basisValue = 'labour_only';
       basisConfidence = 'explicit';
       basisSource = clause;
@@ -301,7 +326,8 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
     if (
       /\b(?:no\s+parts(?:\s+at\s+all|\s+included)?|parts\s+(?:are\s+)?extra|parts\s+(?:are\s+)?(?:not\s+included|unincluded|illa|ledu)|excluding\s+parts|without\s+parts|plus\s+(?:whatever\s+)?parts|material\s+extra|parts\s+alag|samaan\s+alag)\b/i.test(
         clause
-      )
+      ) ||
+      INDIC_PARTS_EXTRA_RE.test(clause)
     ) {
       partsValue = false;
       partsConfidence = 'explicit';
@@ -309,7 +335,8 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
     } else if (
       /\b(?:including\s+(?:all\s+)?parts|parts\s+included|with\s+(?:all\s+)?parts|includes\s+(?:all\s+)?parts|samaan\s+included|parts\s+ke\s+saath)\b/i.test(
         clause
-      )
+      ) ||
+      INDIC_PARTS_INCLUDED_RE.test(clause)
     ) {
       partsValue = true;
       partsConfidence = 'explicit';
@@ -332,8 +359,8 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   let unilateralSource: string | null = null;
 
   for (const clause of clauses) {
-    const isNegated = NEGATION_RE.test(clause);
-    if (/\b(?:without\s+asking|bina\s+puche\s+nahi)\b/i.test(clause)) {
+    const isNegated = NEGATION_RE.test(clause) || INDIC_NEGATION_RE.test(clause);
+    if (/\b(?:without\s+asking|bina\s+puche\s+nahi)\b/i.test(clause) || INDIC_PRIOR_APPROVAL_RE.test(clause)) {
       priorApprovalValue = true;
       priorApprovalConfidence = 'explicit';
       priorApprovalSource = clause;
@@ -363,7 +390,8 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
     } else if (
       /\b(?:(?:if\s+needed|if\s+necessary).*?(?:replace|do|fix)|(?:replace|do|fix).*?(?:if\s+needed|if\s+necessary)|replace\s+anything\s+necessary|go\s+ahead\s+with\s+whatever|will\s+do\s+extra\s+work|additional\s+work\s+will\s+be\s+charged\s+separately|replace\s+other\s+fittings\s+too|extra\s+work\s+if\s+needed)\b/i.test(
         clause
-      )
+      ) ||
+      INDIC_UNILATERAL_EXTRA_RE.test(clause)
     ) {
       unilateralValue = true;
       unilateralConfidence = CONDITIONAL_RE.test(clause) ? 'conditional' : 'explicit';
