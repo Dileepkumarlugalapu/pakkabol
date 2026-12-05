@@ -121,9 +121,12 @@ function extractAmount(clauses: string[]): {
     isVague: boolean;
     isCap: boolean;
     isRevision: boolean;
+    isPartsAddon: boolean;
   }[] = [];
 
-  for (const rawClause of clauses) {
+  for (let idx = 0; idx < clauses.length; idx += 1) {
+    const rawClause = clauses[idx];
+    const prevClause = idx > 0 ? clauses[idx - 1] : '';
     const clause = normalizeSpokenNumbers(rawClause);
     const hadSpokenNumber = clause !== rawClause;
     if (!PRICE_CONTEXT_RE.test(clause) && !hadSpokenNumber && !hasIndicPriceContext(clause)) {
@@ -146,6 +149,14 @@ function extractAmount(clauses: string[]): {
             clause
           );
         const isRevision = REVISION_MARKER_RE.test(clause);
+        const addonSource = `${prevClause} ${clause}`;
+        const isPartsAddon =
+          /(?:\b(?:parts?|gas|material|extra)\b|ಗ್ಯಾಸ್\s*ಬೇರೆ|ಪಾರ್ಟ್ಸ್\s*ಬೇರೆ|గ్యాస్\s*వేరే|పార్ట్స్\s*వేరే)/i.test(
+            addonSource
+          ) &&
+          !/(?:\b(?:total|including|all\s*inclusive|labour|labor)\b|ಲೇಬರ್|కలిపి|మొత్తం|ಒಟ್ಟು)/i.test(
+            clause
+          );
         candidates.push({
           numeric,
           clause: rawClause,
@@ -153,21 +164,25 @@ function extractAmount(clauses: string[]): {
           isVague,
           isCap,
           isRevision,
+          isPartsAddon,
         });
       }
     }
   }
 
   if (candidates.length > 0) {
-    // Prefer explicit self-revision (latest), otherwise latest currency-marked match, otherwise first fallback
+    // Prefer explicit self-revision (latest), otherwise latest non-addon currency-marked match, otherwise latest currency match, otherwise first fallback
     const revisions = candidates.filter((c) => c.isRevision);
     const currencyMatches = candidates.filter((c) => c.hasCurrency);
+    const primaryCurrencyMatches = currencyMatches.filter((c) => !c.isPartsAddon);
     const chosen =
       revisions.length > 0
         ? revisions[revisions.length - 1]
-        : currencyMatches.length > 0
-          ? currencyMatches[currencyMatches.length - 1]
-          : candidates[0];
+        : primaryCurrencyMatches.length > 0
+          ? primaryCurrencyMatches[primaryCurrencyMatches.length - 1]
+          : currencyMatches.length > 0
+            ? currencyMatches[currencyMatches.length - 1]
+            : candidates[0];
 
     return {
       amount: {

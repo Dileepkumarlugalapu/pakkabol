@@ -30,6 +30,15 @@ const INDIC_NUMBER_RULES: IndicNumberRule[] = [
     ],
   },
   {
+    value: '1600',
+    patterns: [
+      /వెయ్యి\s+ఆరు\s+వందలు/gi,
+      /\b(?:veyyi|veyi|veiyi)\s+aaru\s+vandalu\b/gi,
+      /ಒಂದು\s+ಸಾವಿರದ\s+ಆರು\s+ನೂರು/gi, // PENDING_NATIVE_REVIEW
+      /\bondu\s+saavirada\s+aaru\s+nooru\b/gi, // PENDING_NATIVE_REVIEW
+    ],
+  },
+  {
     value: '1500',
     patterns: [
       /వెయ్యి\s+ఐదు\s+వందలు/gi,
@@ -114,10 +123,10 @@ export const INDIC_PARTS_INCLUDED_RE =
   /(?:అన్ని\s+కలిపి|పార్ట్స్\s+కలిపి|మొత్తం|\banni\s+kalipi\b|\bparts\s+kalipi\b|\bmotham\b|ಎಲ್ಲ\s+ಸೇರಿ|ಪಾರ್ಟ್ಸ್\s+ಸೇರಿ|ಒಳಗೊಂಡಿದೆ|\bella\s+seri\b|\bparts\s+seri\b|\bolagonde\b)/i; // Kannada entries PENDING_NATIVE_REVIEW
 
 export const INDIC_PARTS_EXTRA_RE =
-  /(?:పార్ట్స్\s+వేరు|పార్ట్స్\s+అదనం|పార్ట్స్\s+లేవు|\bparts\s+(?:veru|ledu)\b|ಪಾರ್ಟ್ಸ್\s+ಬೇರೆ|ಪಾರ್ಟ್ಸ್\s+ಇಲ್ಲ|ಪಾರ್ಟ್ಸ್\s+ಪ್ರತ್ಯೇಕ|\bparts\s+(?:bere|illa)\b|\bhortu\b)/i; // Kannada entries PENDING_NATIVE_REVIEW
+  /(?:పార్ట్స్\s+వేరు|పార్ట్స్\s+అదనం|పార్ట్స్\s+లేవు|గ్యాస్\s+వేరే|\b(?:parts|gas)\s+(?:veru|ledu)\b|ಪಾರ್ಟ್ಸ್\s+ಬೇರೆ|ಗ್ಯಾಸ್\s+ಬೇರೆ|ಪಾರ್ಟ್ಸ್\s+ಇಲ್ಲ|ಪಾರ್ಟ್ಸ್\s+ಪ್ರತ್ಯೇಕ|\b(?:parts|gas)\s+(?:bere|illa)\b|\bhortu\b)/i; // Kannada entries PENDING_NATIVE_REVIEW
 
 export const INDIC_LABOUR_ONLY_RE =
-  /(?:లేబర్\s+మాత్రమే|కూలి\s+మాత్రమే|\b(?:labour|kooli)\s+matrame\b|ಲೇಬರ್\s+ಮಾತ್ರ|ಕೂಲಿ\s+ಮಾತ್ರ|\b(?:labour|kooli)\s+matra\b)/i; // Kannada entries PENDING_NATIVE_REVIEW
+  /(?:లేబర్\s+మాత్రమే|కూలి\s+మాత్రమే|\b(?:labour|kooli)\s+matrame\b|ಲೇಬರ್\s+ಮಾತ್ರ|ಲೇಬರ್\s+ಚಾರ್ಜ್|ಕೂಲಿ\s+ಮಾತ್ರ|\b(?:labour|kooli)\s+matra\b)/i; // Kannada entries PENDING_NATIVE_REVIEW
 
 export const INDIC_PRIOR_APPROVAL_RE =
   /(?:ముందుగా\s+అడగండి|అడగకుండా\s+చేయవద్దు|\bmunduga\s+adagandi\b|\badagakunda\s+cheyavaddu\b|ಮೊದಲು\s+ಕೇಳಿ|ಕೇಳದೆ\s+ಮಾಡಬೇಡಿ|\bmodalu\s+keli\b|\bkelade\s+madabedi\b)/i; // Kannada entries PENDING_NATIVE_REVIEW

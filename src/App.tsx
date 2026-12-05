@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { compareCommitments } from './engine/comparator';
 import {
   BoundConsentRecord,
@@ -25,6 +25,14 @@ import {
 } from './engine/schema';
 import { VoiceDiagnostics } from './components/VoiceDiagnostics';
 import { formatBilingualInterventionPair } from './voice/bilingualIntervention';
+import { buildBilingualJobCard } from './voice/bilingualJobCard';
+import {
+  clearSessionState,
+  loadSessionState,
+  PersistedSessionState,
+  restoreSessionConsents,
+  saveSessionState,
+} from './voice/sessionRecovery';
 import {
   getSpeechCapabilities,
 } from './voice/speech';
@@ -54,6 +62,11 @@ export default function App() {
   const [isDemoSampleMode, setIsDemoSampleMode] = useState(false);
   const [isRecordedAudioMode, setIsRecordedAudioMode] = useState(false);
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
+  const [isSynthesisedClip, setIsSynthesisedClip] = useState(false);
+  const [isProjectorView, setIsProjectorView] = useState(false);
+  const [pendingRecovery, setPendingRecovery] = useState<PersistedSessionState | null>(() =>
+    loadSessionState()
+  );
 
   const [resolutions, setResolutions] = useState<Partial<Record<TermId, ResolutionRecord>>>({});
   const [resolutionDraft, setResolutionDraft] = useState('');
@@ -207,22 +220,23 @@ export default function App() {
     }
   }
 
-  function runRecordedTechnicianAudio() {
+  function runRecordedTechnicianAudio(withClip = false, synthesised = false) {
     stopActiveVoice();
     setSpeechError(null);
     setLowConfidencePrompt(null);
     setTechnicianLang('kn-IN');
-    const audioUrl: string | null = null;
+    const audioUrl: string | null = withClip ? '/audio/technician_kn.mp3' : null;
     const adapter = new RecordedAudioAdapter({
       audioUrl,
       verifiedTranscript:
-        'ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ಒಂದು ಸಾವಿರದ ಐನೂರು ಲೇಬರ್ ಮಾತ್ರ, ಪಾರ್ಟ್ಸ್ ಬೇರೆ.',
+        'ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ಒಂದು ಸಾವಿರದ ಐನೂರು ಲೇಬರ್ ಚಾರ್ಜ್. ಗ್ಯಾಸ್ ಬೇರೆ, ಎಂಟು ನೂರು ಆಗುತ್ತೆ.',
       lang: 'kn-IN',
       speaker: 'technician',
     });
     adapter.start(
       (result) => {
         setRecordedAudioUrl(audioUrl);
+        setIsSynthesisedClip(synthesised);
         setIsRecordedAudioMode(true);
         updateTechnicianTranscript(result.transcript, false, true);
       },
@@ -235,6 +249,7 @@ export default function App() {
     stopActiveVoice();
     setSpeechError(null);
     setLowConfidencePrompt(null);
+    setPendingRecovery(null);
     setCustomerTranscript(FROZEN_KITCHEN_PIPE_DEMO.customerTranscript);
     setTechnicianTranscript(FROZEN_KITCHEN_PIPE_DEMO.technicianTranscript);
     setResolutions({});
@@ -243,6 +258,8 @@ export default function App() {
     setResTechAck(false);
     setIsDemoSampleMode(true);
     setIsRecordedAudioMode(false);
+    setRecordedAudioUrl(null);
+    setIsSynthesisedClip(false);
     invalidateConfirmations();
   }
 
@@ -251,17 +268,38 @@ export default function App() {
     setSpeechError(null);
     setLowConfidencePrompt(null);
     setTtsFallbackNotice(null);
+    setPendingRecovery(null);
     setCustomerLang('te-IN');
     setTechnicianLang('kn-IN');
-    setCustomerTranscript('గ్యాస్ రీఫిల్ కావాలి. మొత్తం ₹1,500, అన్ని కలిపి.');
-    setTechnicianTranscript('ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ₹1,500 ಲೇಬರ್ ಮಾತ್ರ, ಪಾರ್ಟ್ಸ್ ಬೇರೆ.');
+    setCustomerTranscript('గ్యాస్ రీఫిల్ కావాలి. మొత్తం వెయ్యి ఐదు వందలు, అన్ని కలిపి.');
+    setTechnicianTranscript(
+      'ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ಒಂದು ಸಾವಿರದ ಐನೂರು ಲೇಬರ್ ಚಾರ್ಜ್. ಗ್ಯಾಸ್ ಬೇರೆ, ಎಂಟು ನೂರು ಆಗುತ್ತೆ.'
+    );
     setResolutions({});
     setResolutionDraft('');
     setResCustomerAck(false);
     setResTechAck(false);
     setIsDemoSampleMode(true);
     setIsRecordedAudioMode(false);
+    setRecordedAudioUrl(null);
+    setIsSynthesisedClip(false);
     invalidateConfirmations();
+  }
+
+  function resumeSavedSession() {
+    if (!pendingRecovery) return;
+    stopActiveVoice();
+    setCustomerLang(pendingRecovery.customerLang);
+    setTechnicianLang(pendingRecovery.technicianLang);
+    setCustomerTranscript(pendingRecovery.customerTranscript);
+    setTechnicianTranscript(pendingRecovery.technicianTranscript);
+    setResolutions(pendingRecovery.resolutions ?? {});
+    setConsents(restoreSessionConsents(pendingRecovery));
+    setIsDemoSampleMode(Boolean(pendingRecovery.isDemoSampleMode));
+    setIsRecordedAudioMode(Boolean(pendingRecovery.isRecordedAudioMode));
+    setRecordedAudioUrl(pendingRecovery.recordedAudioUrl ?? null);
+    setIsSynthesisedClip(Boolean(pendingRecovery.isSynthesisedClip));
+    setPendingRecovery(null);
   }
 
   function resetAll() {
@@ -269,6 +307,8 @@ export default function App() {
     setSpeechError(null);
     setLowConfidencePrompt(null);
     setTtsFallbackNotice(null);
+    setPendingRecovery(null);
+    clearSessionState();
     setCustomerTranscript('');
     setTechnicianTranscript('');
     setResolutions({});
@@ -277,6 +317,8 @@ export default function App() {
     setResTechAck(false);
     setIsDemoSampleMode(false);
     setIsRecordedAudioMode(false);
+    setRecordedAudioUrl(null);
+    setIsSynthesisedClip(false);
     invalidateConfirmations();
   }
 
@@ -376,22 +418,46 @@ export default function App() {
     [activeIntervention, customerLang, technicianLang]
   );
 
+  useEffect(() => {
+    if (pendingRecovery) return;
+    saveSessionState({
+      customerLang,
+      technicianLang,
+      customerTranscript,
+      technicianTranscript,
+      resolutions,
+      consents,
+      isDemoSampleMode,
+      isRecordedAudioMode,
+      recordedAudioUrl,
+      isSynthesisedClip,
+      savedAtIso: new Date().toISOString(),
+    });
+  }, [
+    pendingRecovery,
+    customerLang,
+    technicianLang,
+    customerTranscript,
+    technicianTranscript,
+    resolutions,
+    consents,
+    isDemoSampleMode,
+    isRecordedAudioMode,
+    recordedAudioUrl,
+    isSynthesisedClip,
+  ]);
+
   function copyVerifiedJobCard() {
     if (!gateResult.canIssueVerifiedCard) return;
-    const lines = [
-      'PakkaBol — Verified Shared Job Card',
-      `Languages: Customer (${customerLang}) ↔ Technician (${technicianLang})`,
-      ...comparisons.map((c) => {
-        const r = resolutions[c.termId];
-        const valid = isResolutionValidForComparison(c, r, resolutions);
-        return `- ${c.label}: ${valid && r ? r.resolvedSummary : c.customerPosition}`;
-      }),
-      'Confirmed by: Customer & Technician',
-      'Note: Mutual clarity record, not a legal contract.',
-    ];
+    const cardText = buildBilingualJobCard({
+      comparisons,
+      resolutions,
+      customerLang,
+      technicianLang,
+    });
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard
-        .writeText(lines.join('\n'))
+        .writeText(cardText)
         .then(() => {
           setCopiedCard(true);
           setTimeout(() => setCopiedCard(false), 2500);
@@ -416,7 +482,7 @@ export default function App() {
           )}
           {isRecordedAudioMode && (
             <span className="pill pill-demo" data-testid="recorded-audio-badge">
-              {getRecordedModeBadge(recordedAudioUrl)}
+              {getRecordedModeBadge(recordedAudioUrl, isSynthesisedClip)}
             </span>
           )}
           <button type="button" className="btn" onClick={loadFrozenDemoSample}>
@@ -425,11 +491,82 @@ export default function App() {
           <button type="button" className="btn" onClick={loadCrossLangDemoSample}>
             Cross-Lang Demo (TE ↔ KN)
           </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setIsProjectorView((v) => !v)}
+          >
+            {isProjectorView ? 'Standard View' : 'Projector'}
+          </button>
           <button type="button" className="btn" onClick={resetAll}>
             Start Over
           </button>
         </div>
       </header>
+
+      {pendingRecovery && (
+        <div className="banner banner-warn" role="status" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>
+            Resume agreement from {new Date(pendingRecovery.savedAtIso).toLocaleTimeString()}?
+          </span>
+          <button type="button" className="btn btn-primary" onClick={resumeSavedSession}>
+            Resume agreement
+          </button>
+          <button type="button" className="btn" onClick={resetAll}>
+            Start over
+          </button>
+        </div>
+      )}
+
+      {isProjectorView && (
+        <section
+          className="card"
+          aria-label="Projector view"
+          style={{ fontSize: '1.15rem', border: '2px solid #0f172a', marginBottom: 16 }}
+        >
+          <div className="party-header">
+            <h2 style={{ margin: 0 }}>Projector View — Live Agreement State</h2>
+            <span className={`state-badge state-${gateResult.canIssueVerifiedCard ? 'AGREED' : 'CONFLICT'}`}>
+              {gateResult.status}
+            </span>
+          </div>
+          <div className="grid-2" style={{ marginTop: 10 }}>
+            <div className="pos-box">
+              <strong>Customer ({customerLang}):</strong>
+              <p style={{ margin: '6px 0 0' }}>{customerTranscript || '—'}</p>
+            </div>
+            <div className="pos-box">
+              <strong>Technician ({technicianLang}):</strong>
+              <p style={{ margin: '6px 0 0' }}>{technicianTranscript || '—'}</p>
+            </div>
+          </div>
+          <div className="term-list" style={{ marginTop: 12 }}>
+            {comparisons.map((comp) => {
+              const res = resolutions[comp.termId];
+              const validRes = isResolutionValidForComparison(comp, res, resolutions);
+              const effectiveState = validRes ? 'AGREED' : comp.state;
+              const isConflict = effectiveState === 'CONFLICT' || effectiveState === 'AMBIGUOUS';
+              return (
+                <div
+                  key={comp.termId}
+                  className="term-row"
+                  style={isConflict ? { border: '2px solid #dc2626', background: '#fef2f2' } : undefined}
+                >
+                  <div className="term-top">
+                    <strong>{comp.label}</strong>
+                    <span className={`state-badge state-${effectiveState}`}>
+                      {validRes ? 'RESOLVED → AGREED' : effectiveState}
+                    </span>
+                  </div>
+                  <div>
+                    Customer: {comp.customerPosition} | Technician: {comp.technicianPosition}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {!capabilities.recognitionSupported && (
         <div className="banner banner-warn">{capabilities.browserHint}</div>
@@ -555,7 +692,14 @@ export default function App() {
               <button
                 type="button"
                 className="btn"
-                onClick={runRecordedTechnicianAudio}
+                onClick={() => runRecordedTechnicianAudio(true, false)}
+              >
+                Play technician clip
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => runRecordedTechnicianAudio(false, false)}
               >
                 Recorded Technician (Solo)
               </button>
@@ -880,10 +1024,11 @@ export default function App() {
             <p className="disclaimer">
               Note: PakkaBol is a spoken-clarity and mismatch-prevention job card, not a legally
               binding contract. Privacy: Browser Web Speech API streams mic audio to your browser
-              vendor&apos;s speech service; transcripts remain in-memory only (never saved to
-              localStorage, disk, or any database) and clear on refresh or Start Over.
-              localStorage is used solely for boolean Voice Diagnostics capability flags. Clicking
-              Copy Job Card writes the verified summary to your OS clipboard.
+              vendor&apos;s speech service. Session recovery stores active transcripts, resolutions,
+              and consent state in browser sessionStorage so an accidental refresh can resume; it
+              clears automatically when the tab closes or when you click Start Over. localStorage
+              is used solely for boolean Voice Diagnostics capability flags. Clicking Copy Job Card
+              writes the verified summary to your OS clipboard.
             </p>
           </section>
         </>

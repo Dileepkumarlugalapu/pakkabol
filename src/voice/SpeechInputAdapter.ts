@@ -214,10 +214,16 @@ export interface RecordedAudioConfig {
   speaker: Party;
 }
 
-export function getRecordedModeBadge(audioUrl: string | null | undefined): string {
-  return audioUrl
-    ? 'Recorded technician audio · live extraction and verification'
-    : 'Deterministic sample';
+export function getRecordedModeBadge(
+  audioUrl: string | null | undefined,
+  isSynthesised = false
+): string {
+  if (!audioUrl) {
+    return 'Deterministic sample';
+  }
+  return isSynthesised
+    ? 'Synthesised technician voice · live extraction and verification'
+    : 'Recorded technician audio · live extraction and verification';
 }
 
 export class RecordedAudioAdapter implements SpeechInputAdapter {
