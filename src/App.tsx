@@ -25,7 +25,10 @@ import {
 } from './engine/schema';
 import { VoiceDiagnostics } from './components/VoiceDiagnostics';
 import { formatBilingualInterventionPair } from './voice/bilingualIntervention';
-import { buildBilingualJobCard } from './voice/bilingualJobCard';
+import {
+  buildBilingualJobCard,
+  getAgreementHeading,
+} from './voice/bilingualJobCard';
 import {
   clearSessionState,
   loadSessionState,
@@ -220,18 +223,37 @@ export default function App() {
     }
   }
 
-  function runRecordedTechnicianAudio(withClip = false, synthesised = false) {
+  async function runRecordedTechnicianAudio(withClip = false, synthesised = true) {
     stopActiveVoice();
     setSpeechError(null);
     setLowConfidencePrompt(null);
     setTechnicianLang('kn-IN');
-    const audioUrl: string | null = withClip ? '/audio/technician_kn.mp3' : null;
+    let audioUrl: string | null = withClip ? '/audio/technician_kn.mp3' : null;
+    let audioByteSize: number | null = null;
+    if (audioUrl && typeof fetch !== 'undefined') {
+      try {
+        const resp = await fetch(audioUrl);
+        if (!resp.ok) {
+          audioUrl = null;
+        } else {
+          const buf = await resp.arrayBuffer();
+          audioByteSize = buf.byteLength;
+          if (audioByteSize < 1024) {
+            audioUrl = null;
+          }
+        }
+      } catch {
+        audioUrl = null;
+      }
+    }
     const adapter = new RecordedAudioAdapter({
       audioUrl,
       verifiedTranscript:
         'ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ಒಂದು ಸಾವಿರದ ಐನೂರು ಲೇಬರ್ ಚಾರ್ಜ್. ಗ್ಯಾಸ್ ಬೇರೆ, ಎಂಟು ನೂರು ಆಗುತ್ತೆ.',
       lang: 'kn-IN',
       speaker: 'technician',
+      isSynthesised: synthesised,
+      audioByteSize,
     });
     adapter.start(
       (result) => {
@@ -525,7 +547,9 @@ export default function App() {
           style={{ fontSize: '1.15rem', border: '2px solid #0f172a', marginBottom: 16 }}
         >
           <div className="party-header">
-            <h2 style={{ margin: 0 }}>Projector View — Live Agreement State</h2>
+            <h2 style={{ margin: 0 }}>
+              Projector View — {getAgreementHeading(gateResult.canIssueVerifiedCard)}
+            </h2>
             <span className={`state-badge state-${gateResult.canIssueVerifiedCard ? 'AGREED' : 'CONFLICT'}`}>
               {gateResult.status}
             </span>
@@ -692,7 +716,7 @@ export default function App() {
               <button
                 type="button"
                 className="btn"
-                onClick={() => runRecordedTechnicianAudio(true, false)}
+                onClick={() => void runRecordedTechnicianAudio(true, true)}
               >
                 Play technician clip
               </button>
@@ -920,7 +944,8 @@ export default function App() {
           >
             <div className="party-header">
               <h2 style={{ margin: 0 }}>
-                5. Shared Job Card — Status: {gateResult.status}
+                5. {getAgreementHeading(gateResult.canIssueVerifiedCard)} — Status:{' '}
+                {gateResult.status}
               </h2>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {gateResult.canIssueVerifiedCard && (

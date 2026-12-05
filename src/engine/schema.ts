@@ -32,6 +32,7 @@ export interface PartyCommitments {
     amount: ExtractedField<number | null>;
     basis: ExtractedField<PriceBasis>;
     partsIncluded: ExtractedField<boolean | null>;
+    partsEstimate?: ExtractedField<number | null>;
     isCap: ExtractedField<boolean>;
   };
   extraWork: {

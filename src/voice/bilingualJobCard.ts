@@ -69,6 +69,12 @@ function formatWithDigitsAndNativeWords(
   return numMatch && wordsMatch ? `${numMatch[0]} (${wordsMatch})` : expanded;
 }
 
+export function getAgreementHeading(
+  canIssueVerifiedCard: boolean
+): 'Verified Job Card' | 'Agreement Review' {
+  return canIssueVerifiedCard ? 'Verified Job Card' : 'Agreement Review';
+}
+
 export function buildBilingualJobCard(params: {
   comparisons: TermComparison[];
   resolutions: Partial<Record<TermId, ResolutionRecord>>;

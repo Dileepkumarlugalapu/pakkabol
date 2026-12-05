@@ -112,6 +112,7 @@ function normalizeSpokenNumbers(text: string): string {
 
 function extractAmount(clauses: string[]): {
   amount: ExtractedField<number | null>;
+  partsEstimate: ExtractedField<number | null>;
   isCap: ExtractedField<boolean>;
 } {
   const candidates: {
@@ -122,6 +123,8 @@ function extractAmount(clauses: string[]): {
     isCap: boolean;
     isRevision: boolean;
     isPartsAddon: boolean;
+    isPartsSeparateAddon: boolean;
+    isTotal: boolean;
   }[] = [];
 
   for (let idx = 0; idx < clauses.length; idx += 1) {
@@ -129,7 +132,12 @@ function extractAmount(clauses: string[]): {
     const prevClause = idx > 0 ? clauses[idx - 1] : '';
     const clause = normalizeSpokenNumbers(rawClause);
     const hadSpokenNumber = clause !== rawClause;
-    if (!PRICE_CONTEXT_RE.test(clause) && !hadSpokenNumber && !hasIndicPriceContext(clause)) {
+    if (
+      !PRICE_CONTEXT_RE.test(clause) &&
+      !hadSpokenNumber &&
+      !hasIndicPriceContext(clause) &&
+      !/\bgas\b|ಗ್ಯಾಸ್|గ్యాస్/i.test(clause)
+    ) {
       continue;
     }
     const cleaned = clause.replace(/\b\d+\s*(?:mm|cm|m|inch|inches|ft|kg|ml)\b/gi, '');
@@ -150,13 +158,18 @@ function extractAmount(clauses: string[]): {
           );
         const isRevision = REVISION_MARKER_RE.test(clause);
         const addonSource = `${prevClause} ${clause}`;
+        const isTotal =
+          /\b(?:total|all\s+inclusive|sab\s+milake)\b|మొత్తం|ಒಟ್ಟು/i.test(clause);
         const isPartsAddon =
-          /(?:\b(?:parts?|gas|material|extra)\b|ಗ್ಯಾಸ್\s*ಬೇರೆ|ಪಾರ್ಟ್ಸ್\s*ಬೇರೆ|గ్యాస్\s*వేరే|పార్ట్స్\s*వేరే)/i.test(
+          /(?:\b(?:parts?|gas|material|extra)\b|ಗ್ಯಾಸ್|ಪಾರ್ಟ್ಸ್|గ్యాస్|పార్ట్స్)/i.test(
             addonSource
           ) &&
           !/(?:\b(?:total|including|all\s*inclusive|labour|labor)\b|ಲೇಬರ್|కలిపి|మొత్తం|ಒಟ್ಟು)/i.test(
             clause
           );
+        const isPartsSeparateAddon =
+          isPartsAddon &&
+          /(?:\bextra\b|ಬೇರೆ|వేరే)/i.test(addonSource);
         candidates.push({
           numeric,
           clause: rawClause,
@@ -165,31 +178,59 @@ function extractAmount(clauses: string[]): {
           isCap,
           isRevision,
           isPartsAddon,
+          isPartsSeparateAddon,
+          isTotal,
         });
       }
     }
   }
 
+  const addonCandidates = candidates.filter((c) => c.isPartsAddon);
+  const partsEstimate: ExtractedField<number | null> =
+    addonCandidates.length > 0
+      ? {
+          value: addonCandidates[addonCandidates.length - 1].numeric,
+          confidence: 'explicit',
+          sourcePhrase: addonCandidates[addonCandidates.length - 1].clause,
+        }
+      : { value: null, confidence: 'missing', sourcePhrase: null };
+
   if (candidates.length > 0) {
-    // Prefer explicit self-revision (latest), otherwise latest non-addon currency-marked match, otherwise latest currency match, otherwise first fallback
+    // Prefer explicit self-revision (latest), then explicit Total, then non-addon currency match, then currency match
     const revisions = candidates.filter((c) => c.isRevision);
     const currencyMatches = candidates.filter((c) => c.hasCurrency);
     const primaryCurrencyMatches = currencyMatches.filter((c) => !c.isPartsAddon);
+    const primaryAll = candidates.filter((c) => !c.isPartsAddon);
+    const totalMatches = primaryCurrencyMatches.filter((c) => c.isTotal);
     const chosen =
       revisions.length > 0
         ? revisions[revisions.length - 1]
-        : primaryCurrencyMatches.length > 0
-          ? primaryCurrencyMatches[primaryCurrencyMatches.length - 1]
-          : currencyMatches.length > 0
-            ? currencyMatches[currencyMatches.length - 1]
-            : candidates[0];
+        : totalMatches.length > 0
+          ? totalMatches[totalMatches.length - 1]
+          : primaryCurrencyMatches.length > 0
+            ? primaryCurrencyMatches[primaryCurrencyMatches.length - 1]
+            : currencyMatches.length > 0
+              ? currencyMatches[currencyMatches.length - 1]
+              : primaryAll.length > 0
+                ? primaryAll[primaryAll.length - 1]
+                : candidates[0];
+
+    const hasAmbiguousSeparateParts =
+      !chosen.isTotal &&
+      candidates.some((c) => c.isPartsSeparateAddon) &&
+      !/(?:\b(?:labour|labor)\b|ಲೇಬರ್)/i.test(chosen.clause);
 
     return {
       amount: {
         value: chosen.numeric,
-        confidence: chosen.isVague ? 'conditional' : 'explicit',
+        confidence: hasAmbiguousSeparateParts
+          ? 'ambiguous'
+          : chosen.isVague
+            ? 'conditional'
+            : 'explicit',
         sourcePhrase: chosen.clause,
       },
+      partsEstimate,
       isCap: {
         value: chosen.isCap,
         confidence: chosen.isCap ? 'explicit' : 'missing',
@@ -200,6 +241,7 @@ function extractAmount(clauses: string[]): {
 
   return {
     amount: { value: null, confidence: 'missing', sourcePhrase: null },
+    partsEstimate,
     isCap: { value: false, confidence: 'missing', sourcePhrase: null },
   };
 }
@@ -292,7 +334,16 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   }
 
   // Price & coverage extraction
-  const { amount, isCap } = extractAmount(clauses);
+  const { amount, partsEstimate, isCap } = extractAmount(clauses);
+  const hasExplicitPartsNegation =
+    /\b(?:no\s+parts|parts\s+(?:are\s+)?(?:not\s+included|unincluded|extra)|excluding\s+parts|without\s+parts)\b/i.test(
+      trimmed
+    );
+  const hasEnclosingTotal =
+    !hasExplicitPartsNegation &&
+    amount.sourcePhrase !== null &&
+    /\b(?:total|all\s+inclusive|sab\s+milake)\b|మొత్తం|ಒಟ್ಟು/i.test(amount.sourcePhrase) &&
+    !/\b(?:not|no|nahi)\s+total\b/i.test(amount.sourcePhrase);
 
   let basisValue: PriceBasis = 'unknown';
   let basisConfidence: ExtractedField<PriceBasis>['confidence'] = 'missing';
@@ -327,19 +378,28 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       basisValue = 'estimate';
       basisConfidence = 'conditional';
       basisSource = clause;
-    } else if (!isTotalNegated && /\b(?:total|all\s+inclusive|sab\s+milake)\b/i.test(clause)) {
+    } else if (
+      !isTotalNegated &&
+      (/\b(?:total|all\s+inclusive|sab\s+milake)\b/i.test(clause) || /(?:మొత్తం|ಒಟ್ಟು)/i.test(clause))
+    ) {
       if (basisValue !== 'estimate' && (basisValue !== 'labour_only' || REVISION_MARKER_RE.test(clause))) {
         basisValue = 'total';
         basisConfidence = 'explicit';
         basisSource = clause;
+        if (hasEnclosingTotal && partsValue === null) {
+          partsValue = true;
+          partsConfidence = 'explicit';
+          partsSource = clause;
+        }
       }
     }
 
     if (
-      /\b(?:no\s+parts(?:\s+at\s+all|\s+included)?|parts\s+(?:are\s+)?extra|parts\s+(?:are\s+)?(?:not\s+included|unincluded|illa|ledu)|excluding\s+parts|without\s+parts|plus\s+(?:whatever\s+)?parts|material\s+extra|parts\s+alag|samaan\s+alag)\b/i.test(
+      !hasEnclosingTotal &&
+      (/\b(?:no\s+parts(?:\s+at\s+all|\s+included)?|parts\s+(?:are\s+)?extra|parts\s+(?:are\s+)?(?:not\s+included|unincluded|illa|ledu)|excluding\s+parts|without\s+parts|plus\s+(?:whatever\s+)?parts|material\s+extra|parts\s+alag|samaan\s+alag)\b/i.test(
         clause
       ) ||
-      INDIC_PARTS_EXTRA_RE.test(clause)
+      INDIC_PARTS_EXTRA_RE.test(clause))
     ) {
       partsValue = false;
       partsConfidence = 'explicit';
@@ -380,7 +440,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       unilateralConfidence = 'explicit';
       unilateralSource = clause;
     } else if (
-      /\b(?:ask\s+me\s+(?:first|before)|prior\s+(?:\w+\s+)?approval|prior\s+(?:\w+\s+)?permission|(?:only\s+)?(?:if\s+i\s+approve|after\s+(?:my\s+)?approval)|with\s+my\s+permission|requires?\s+permission|puchh\s+ke)\b/i.test(
+      /\b(?:ask\s+me\s+(?:first|before)|prior\s+(?:\w+\s+)?approval|prior\s+(?:\w+\s+)?permission|(?:only\s+)?(?:if\s+i\s+approve|after\s+(?:my\s+)?approval)|with\s+my\s+permission|requires?\s+(?:(?:customer|prior)\s+)?(?:permission|approval)|puchh\s+ke)\b/i.test(
         clause
       )
     ) {
@@ -473,6 +533,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
         confidence: partsConfidence,
         sourcePhrase: partsSource,
       },
+      partsEstimate,
       isCap,
     },
     extraWork: {

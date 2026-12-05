@@ -212,13 +212,18 @@ export interface RecordedAudioConfig {
   verifiedTranscript: string;
   lang: SupportedVoiceLang;
   speaker: Party;
+  isSynthesised?: boolean;
+  audioByteSize?: number | null;
 }
+
+export const MIN_VALID_CLIP_BYTES = 1024;
 
 export function getRecordedModeBadge(
   audioUrl: string | null | undefined,
-  isSynthesised = false
+  isSynthesised = false,
+  audioByteSize?: number | null
 ): string {
-  if (!audioUrl) {
+  if (!audioUrl || (typeof audioByteSize === 'number' && audioByteSize < MIN_VALID_CLIP_BYTES)) {
     return 'Deterministic sample';
   }
   return isSynthesised
@@ -240,8 +245,13 @@ export class RecordedAudioAdapter implements SpeechInputAdapter {
     _onError: (msg: string) => void,
     onEnd?: () => void
   ): void {
-    // Play clip for the audience if an audioUrl is provided, but NEVER route through microphone.
-    if (this.config.audioUrl && typeof Audio !== 'undefined') {
+    const hasValidClip =
+      Boolean(this.config.audioUrl) &&
+      (this.config.audioByteSize === undefined ||
+        this.config.audioByteSize === null ||
+        this.config.audioByteSize >= MIN_VALID_CLIP_BYTES);
+    // Play clip for the audience if a real (>=1KB) audioUrl is provided, but NEVER route through microphone.
+    if (hasValidClip && this.config.audioUrl && typeof Audio !== 'undefined') {
       try {
         this.audioEl = new Audio(this.config.audioUrl);
         void this.audioEl.play().catch(() => {
