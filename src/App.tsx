@@ -24,6 +24,7 @@ import {
   TermId,
 } from './engine/schema';
 import { VoiceDiagnostics } from './components/VoiceDiagnostics';
+import { formatBilingualInterventionPair } from './voice/bilingualIntervention';
 import {
   getSpeechCapabilities,
 } from './voice/speech';
@@ -245,10 +246,29 @@ export default function App() {
     invalidateConfirmations();
   }
 
+  function loadCrossLangDemoSample() {
+    stopActiveVoice();
+    setSpeechError(null);
+    setLowConfidencePrompt(null);
+    setTtsFallbackNotice(null);
+    setCustomerLang('te-IN');
+    setTechnicianLang('kn-IN');
+    setCustomerTranscript('గ్యాస్ రీఫిల్ కావాలి. మొత్తం ₹1,500, అన్ని కలిపి.');
+    setTechnicianTranscript('ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ₹1,500 ಲೇಬರ್ ಮಾತ್ರ, ಪಾರ್ಟ್ಸ್ ಬೇರೆ.');
+    setResolutions({});
+    setResolutionDraft('');
+    setResCustomerAck(false);
+    setResTechAck(false);
+    setIsDemoSampleMode(true);
+    setIsRecordedAudioMode(false);
+    invalidateConfirmations();
+  }
+
   function resetAll() {
     stopActiveVoice();
     setSpeechError(null);
     setLowConfidencePrompt(null);
+    setTtsFallbackNotice(null);
     setCustomerTranscript('');
     setTechnicianTranscript('');
     setResolutions({});
@@ -348,10 +368,19 @@ export default function App() {
   const hasCustomer = customerTranscript.trim().length > 0;
   const hasTechnician = technicianTranscript.trim().length > 0;
 
+  const bilingualIntervention = useMemo(
+    () =>
+      activeIntervention
+        ? formatBilingualInterventionPair(activeIntervention, customerLang, technicianLang)
+        : null,
+    [activeIntervention, customerLang, technicianLang]
+  );
+
   function copyVerifiedJobCard() {
     if (!gateResult.canIssueVerifiedCard) return;
     const lines = [
       'PakkaBol — Verified Shared Job Card',
+      `Languages: Customer (${customerLang}) ↔ Technician (${technicianLang})`,
       ...comparisons.map((c) => {
         const r = resolutions[c.termId];
         const valid = isResolutionValidForComparison(c, r, resolutions);
@@ -392,6 +421,9 @@ export default function App() {
           )}
           <button type="button" className="btn" onClick={loadFrozenDemoSample}>
             Load Demo Sample
+          </button>
+          <button type="button" className="btn" onClick={loadCrossLangDemoSample}>
+            Cross-Lang Demo (TE ↔ KN)
           </button>
           <button type="button" className="btn" onClick={resetAll}>
             Start Over
@@ -604,33 +636,58 @@ export default function App() {
             </div>
           </section>
 
-          {activeIntervention && (
+          {activeIntervention && bilingualIntervention && (
             <section className="intervention-box">
               <div className="party-header">
                 <h2 style={{ margin: 0, fontSize: '1.08rem' }}>
                   4. PakkaBol Intervention — Clarify Before Starting
                 </h2>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={async () => {
-                    if (!ttsRef.current) {
-                      setTtsFallbackNotice(activeIntervention.question);
-                      return;
-                    }
-                    const res = await ttsRef.current.speak(
-                      activeIntervention.question,
-                      customerLang
-                    );
-                    if (res.voiceUnavailable) {
-                      setTtsFallbackNotice(res.spokenText);
-                    } else {
-                      setTtsFallbackNotice(null);
-                    }
-                  }}
-                >
-                  Speak Question
-                </button>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={async () => {
+                      if (!ttsRef.current) {
+                        setTtsFallbackNotice(bilingualIntervention.customerPrompt);
+                        return;
+                      }
+                      const res = await ttsRef.current.speak(
+                        bilingualIntervention.customerPrompt,
+                        customerLang
+                      );
+                      if (res.voiceUnavailable) {
+                        setTtsFallbackNotice(res.spokenText);
+                      } else {
+                        setTtsFallbackNotice(null);
+                      }
+                    }}
+                  >
+                    Speak ({customerLang})
+                  </button>
+                  {technicianLang !== customerLang && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={async () => {
+                        if (!ttsRef.current) {
+                          setTtsFallbackNotice(bilingualIntervention.technicianPrompt);
+                          return;
+                        }
+                        const res = await ttsRef.current.speak(
+                          bilingualIntervention.technicianPrompt,
+                          technicianLang
+                        );
+                        if (res.voiceUnavailable) {
+                          setTtsFallbackNotice(res.spokenText);
+                        } else {
+                          setTtsFallbackNotice(null);
+                        }
+                      }}
+                    >
+                      Speak ({technicianLang})
+                    </button>
+                  )}
+                </div>
               </div>
               {ttsFallbackNotice && (
                 <div
@@ -642,7 +699,21 @@ export default function App() {
                   <mark>{ttsFallbackNotice}</mark>
                 </div>
               )}
-              <p style={{ margin: '6px 0 10px' }}>{activeIntervention.question}</p>
+              <p style={{ margin: '6px 0 6px' }}>{bilingualIntervention.english}</p>
+              {customerLang !== 'en-IN' && customerLang !== 'en-US' && (
+                <p style={{ margin: '4px 0', fontSize: '0.9rem' }}>
+                  <strong>Customer ({customerLang}):</strong>{' '}
+                  {bilingualIntervention.customerPrompt}
+                </p>
+              )}
+              {technicianLang !== 'en-IN' &&
+                technicianLang !== 'en-US' &&
+                technicianLang !== customerLang && (
+                  <p style={{ margin: '4px 0 8px', fontSize: '0.9rem' }}>
+                    <strong>Technician ({technicianLang}):</strong>{' '}
+                    {bilingualIntervention.technicianPrompt}
+                  </p>
+                )}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                 <button
                   type="button"
@@ -809,9 +880,10 @@ export default function App() {
             <p className="disclaimer">
               Note: PakkaBol is a spoken-clarity and mismatch-prevention job card, not a legally
               binding contract. Privacy: Browser Web Speech API streams mic audio to your browser
-              vendor&apos;s speech service; transcripts remain in-memory only (not saved to disk or
-              any database) and clear on refresh or Start Over. Clicking Copy Job Card writes the
-              verified summary to your OS clipboard.
+              vendor&apos;s speech service; transcripts remain in-memory only (never saved to
+              localStorage, disk, or any database) and clear on refresh or Start Over.
+              localStorage is used solely for boolean Voice Diagnostics capability flags. Clicking
+              Copy Job Card writes the verified summary to your OS clipboard.
             </p>
           </section>
         </>
