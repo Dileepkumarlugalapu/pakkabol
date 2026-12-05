@@ -88,11 +88,27 @@ export function VoiceDiagnostics() {
         .catch(() => setMicPermission('unavailable'));
     }
 
+    const refreshVoices = () => {
+      setRows((prev) =>
+        prev.map((r) => ({
+          ...r,
+          ttsVoicesCount: ttsAdapter.getInstalledVoicesFor(r.lang).length,
+        }))
+      );
+    };
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+    }
+
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.removeEventListener('voiceschanged', refreshVoices);
+      }
     };
-  }, []);
+  }, [ttsAdapter]);
 
   function runFiveSecondTest(lang: SupportedVoiceLang) {
     setTestingLang(lang);

@@ -48,7 +48,7 @@ export default function App() {
   const [recordingParty, setRecordingParty] = useState<Party | 'resolution' | null>(null);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [lowConfidencePrompt, setLowConfidencePrompt] = useState<string | null>(null);
-  const [confidencePolicy] = useState<ConfidencePolicy>('block_below_threshold');
+  const [confidencePolicy] = useState<ConfidencePolicy>('readback_only');
   const [ttsFallbackNotice, setTtsFallbackNotice] = useState<string | null>(null);
   const [isDemoSampleMode, setIsDemoSampleMode] = useState(false);
   const [isRecordedAudioMode, setIsRecordedAudioMode] = useState(false);
