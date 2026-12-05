@@ -387,4 +387,71 @@ describe('Step 1 — Revision Pass, Claim Normalizer & Consent Binder', () => {
     expect(extracted.revokedAmounts).toContain(2500);
     expect(extracted.revokedAmounts).toContain(2000);
   });
+
+  // Step 1 verification adversarial cases (negation vs correction)
+  it('treats "₹1,500, no extra labour" as 1500 ACTIVE, not AMBIGUOUS', () => {
+    const extracted = extractCommitments('technician', '₹1,500, no extra labour');
+    expect(extracted.price.amount.value).toBe(1500);
+    expect(extracted.price.amount.confidence).toBe('explicit');
+    expect(extracted.revokedAmounts).toEqual([]);
+  });
+
+  it('treats "Labour 1,500, parts illa" as 1500 ACTIVE with negation on parts only', () => {
+    const extracted = extractCommitments('technician', 'Labour 1,500, parts illa');
+    expect(extracted.price.amount.value).toBe(1500);
+    expect(extracted.price.amount.confidence).toBe('explicit');
+    expect(extracted.price.partsIncluded.value).toBe(false);
+  });
+
+  it('revokes only 800 and leaves 1500 untouched in "1,500 labour, 800 gas, no, 900"', () => {
+    const rev = runRevisionPass('1,500 labour, 800 gas, no, 900');
+    expect(rev.revokedAmounts).toEqual([800]);
+    expect(rev.activeTranscript).toContain('1,500 labour');
+    expect(rev.activeTranscript).toContain('900');
+  });
+
+  it('marks "2,000 for gas, no, 1,500 is labour" as AMBIGUOUS because amounts belong to different dimensions', () => {
+    const extracted = extractCommitments('technician', '2,000 for gas, no, 1,500 is labour');
+    expect(extracted.price.amount.value).toBeNull();
+    expect(extracted.price.amount.confidence).toBe('ambiguous');
+  });
+
+  it('proves a generic confirm with no active prompt cannot reach VERIFIED via toPartyConfirmation -> Receipt Gate', () => {
+    const cText =
+      'Replace the leaking pipe. No granite cutting. Total ₹1,500 including parts. Ask me first.';
+    const tText =
+      'Replace the leaking pipe. No granite cutting. Total ₹1,500 including parts. Will ask prior approval.';
+    const hash = computeSessionHash(cText, tText, {});
+    const comps = compareCommitments(
+      extractCommitments('customer', cText),
+      extractCommitments('technician', tText)
+    );
+
+    const consents: Partial<Record<'customer' | 'technician', BoundConsentRecord>> = {};
+    const cAttempt = submitConsentResponse({
+      activePrompt: null,
+      responsePromptId: 'none',
+      currentSummaryHash: hash,
+      rawResponse: 'okay',
+    });
+    if (cAttempt.accepted && cAttempt.record) consents.customer = cAttempt.record;
+
+    const tAttempt = submitConsentResponse({
+      activePrompt: null,
+      responsePromptId: 'none',
+      currentSummaryHash: hash,
+      rawResponse: 'okay',
+    });
+    if (tAttempt.accepted && tAttempt.record) consents.technician = tAttempt.record;
+
+    const gate = evaluateReceiptGate({
+      customerTranscript: cText,
+      technicianTranscript: tText,
+      comparisons: comps,
+      resolutions: {},
+      confirmation: toPartyConfirmation(consents, hash),
+    });
+    expect(gate.canIssueVerifiedCard).toBe(false);
+    expect(gate.status).toBe('INCOMPLETE');
+  });
 });

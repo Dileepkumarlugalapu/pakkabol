@@ -1,5 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { compareCommitments } from './engine/comparator';
+import {
+  BoundConsentRecord,
+  ConsentPrompt,
+  createConsentPrompt,
+  invalidateStaleConsents,
+  submitConsentResponse,
+  toPartyConfirmation,
+} from './engine/consentBinder';
 import { FROZEN_KITCHEN_PIPE_DEMO } from './engine/demoScenarios';
 import { extractCommitments } from './engine/extractor';
 import { selectNextIntervention } from './engine/intervention';
@@ -11,7 +19,6 @@ import {
 } from './engine/receiptGate';
 import {
   Party,
-  PartyConfirmation,
   ResolutionRecord,
   TermComparison,
   TermId,
@@ -42,13 +49,9 @@ export default function App() {
 
   const [resolutionError, setResolutionError] = useState<string | null>(null);
 
-  const [confirmation, setConfirmation] = useState<PartyConfirmation>({
-    customerConfirmed: false,
-    technicianConfirmed: false,
-    customerConfirmedAt: null,
-    technicianConfirmedAt: null,
-    transcriptHashAtConfirmation: null,
-  });
+  const [consents, setConsents] = useState<Partial<Record<Party, BoundConsentRecord>>>({});
+  const [activeConsentPrompt, setActiveConsentPrompt] = useState<ConsentPrompt | null>(null);
+  const [consentError, setConsentError] = useState<string | null>(null);
 
   const voiceRef = useRef<VoiceSessionController | null>(null);
 
@@ -82,6 +85,16 @@ export default function App() {
     [customerTranscript, technicianTranscript, resolutions]
   );
 
+  const validConsents = useMemo(
+    () => invalidateStaleConsents(consents, currentHash),
+    [consents, currentHash]
+  );
+
+  const confirmation = useMemo(
+    () => toPartyConfirmation(validConsents, currentHash),
+    [validConsents, currentHash]
+  );
+
   const gateResult = useMemo(
     () =>
       evaluateReceiptGate({
@@ -95,13 +108,9 @@ export default function App() {
   );
 
   function invalidateConfirmations() {
-    setConfirmation({
-      customerConfirmed: false,
-      technicianConfirmed: false,
-      customerConfirmedAt: null,
-      technicianConfirmedAt: null,
-      transcriptHashAtConfirmation: null,
-    });
+    setConsents({});
+    setActiveConsentPrompt(null);
+    setConsentError(null);
   }
 
   function updateCustomerTranscript(next: string, fromDemo = false) {
@@ -240,17 +249,49 @@ export default function App() {
     invalidateConfirmations();
   }
 
-  function togglePartyConfirm(party: Party) {
-    const now = new Date().toISOString();
-    setConfirmation((prev) => ({
-      customerConfirmed: party === 'customer' ? !prev.customerConfirmed : prev.customerConfirmed,
-      technicianConfirmed: party === 'technician' ? !prev.technicianConfirmed : prev.technicianConfirmed,
-      customerConfirmedAt:
-        party === 'customer' ? (!prev.customerConfirmed ? now : null) : prev.customerConfirmedAt,
-      technicianConfirmedAt:
-        party === 'technician' ? (!prev.technicianConfirmed ? now : null) : prev.technicianConfirmedAt,
-      transcriptHashAtConfirmation: currentHash,
+  function openBoundaryConsentPrompt(party: Party) {
+    setConsentError(null);
+    const summaryText = comparisons
+      .map((c) => {
+        const r = resolutions[c.termId];
+        const valid = isResolutionValidForComparison(c, r, resolutions);
+        return `${c.label}: ${valid && r ? r.resolvedSummary : c.customerPosition}`;
+      })
+      .join(' | ');
+
+    setActiveConsentPrompt(
+      createConsentPrompt({
+        promptId: `${party}-${currentHash}-${Date.now()}`,
+        party,
+        summaryHash: currentHash,
+        displayedBoundary: summaryText,
+        questionText: `Confirm all 5 agreement boundaries as ${party === 'customer' ? 'Customer' : 'Technician'}?`,
+        windowMs: 60000,
+      })
+    );
+  }
+
+  function submitBoundaryConsent(answer: 'Yes' | 'No, change') {
+    if (!activeConsentPrompt) return;
+    const res = submitConsentResponse({
+      activePrompt: activeConsentPrompt,
+      responsePromptId: activeConsentPrompt.promptId,
+      currentSummaryHash: currentHash,
+      rawResponse: answer,
+    });
+    if (!res.accepted || !res.record) {
+      setConsentError(`Consent not recorded (${res.reason}).`);
+      if (res.reason === 'REJECTED_BY_PARTY') {
+        setActiveConsentPrompt(null);
+      }
+      return;
+    }
+    setConsentError(null);
+    setConsents((prev) => ({
+      ...invalidateStaleConsents(prev, currentHash),
+      [activeConsentPrompt.party]: res.record!,
     }));
+    setActiveConsentPrompt(null);
   }
 
   const [copiedCard, setCopiedCard] = useState(false);
@@ -608,7 +649,7 @@ export default function App() {
               <button
                 type="button"
                 className={`btn ${confirmation.customerConfirmed ? 'btn-customer' : ''}`}
-                onClick={() => togglePartyConfirm('customer')}
+                onClick={() => openBoundaryConsentPrompt('customer')}
               >
                 {confirmation.customerConfirmed
                   ? '✓ Customer Confirmed'
@@ -618,13 +659,46 @@ export default function App() {
                 type="button"
                 className={`btn ${confirmation.technicianConfirmed ? 'btn-tech' : ''}`}
                 disabled={!confirmation.customerConfirmed && !confirmation.technicianConfirmed}
-                onClick={() => togglePartyConfirm('technician')}
+                onClick={() => openBoundaryConsentPrompt('technician')}
               >
                 {confirmation.technicianConfirmed
                   ? '✓ Technician Confirmed'
                   : '2. Hand to Technician → Confirm'}
               </button>
             </div>
+
+            {activeConsentPrompt && (
+              <div className="banner banner-warn" role="region" aria-label="Boundary confirmation prompt">
+                <p style={{ margin: '0 0 8px' }}>
+                  <strong>{activeConsentPrompt.questionText}</strong>
+                </p>
+                <p style={{ margin: '0 0 10px', fontSize: '0.84rem' }}>
+                  {activeConsentPrompt.displayedBoundary}
+                </p>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => submitBoundaryConsent('Yes')}
+                  >
+                    Yes, confirm these exact terms
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => submitBoundaryConsent('No, change')}
+                  >
+                    No, change terms
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {consentError && (
+              <div className="banner banner-error" role="alert">
+                {consentError}
+              </div>
+            )}
 
             <p className="disclaimer">
               Note: PakkaBol is a spoken-clarity and mismatch-prevention job card, not a legally

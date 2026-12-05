@@ -1,4 +1,8 @@
-export type AuditEventKind = 'REVOKED_VALUE' | 'UNRESOLVED_REVISION' | 'CONSENT_RECORDED' | 'CONSENT_INVALIDATED';
+export type AuditEventKind =
+  | 'REVOKED_VALUE'
+  | 'UNRESOLVED_REVISION'
+  | 'CONSENT_RECORDED'
+  | 'CONSENT_INVALIDATED';
 
 export interface AuditTrailEntry {
   kind: AuditEventKind;
@@ -20,19 +24,35 @@ export interface RevisionPassResult {
 const CORRECTION_MARKERS =
   '(?:no|sorry|actually|i\\s+mean|make\\s+it|instead|nahi|illa|alla|beda|kaadu|ledu|vaddu|correction)';
 
-const AMOUNT_TOKEN = '(?:₹|rs\\.?|inr)?\\s*(\\d{1,3}(?:,\\d{3})+|\\d{3,6})(?:\\s*(?:\\/-|rupees|rupaye|rs))?';
+const AMOUNT_TOKEN =
+  '(?:₹|rs\\.?|inr)?\\s*(\\d{1,3}(?:,\\d{3})+|\\d{3,6})(?:\\s*(?:\\/-|rupees|rupaye|rs))?';
 
-// Matches: [amount A] <sep/words up to ~6 words> <correction marker> <sep> [amount B]
+// Match nearest amount before correction marker (never crossing another 3-6 digit amount)
 const REVOKED_PAIR_RE = new RegExp(
-  `(${AMOUNT_TOKEN})([^.!?;]{0,40}?\\b${CORRECTION_MARKERS}\\b[,:\\s—-]*)((?:₹|rs\\.?|inr)?\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d{3,6})(?:\\s*(?:\\/-|rupees|rupaye|rs))?)`,
+  `(${AMOUNT_TOKEN})((?:(?!\\b\\d{3,6}\\b)[^.!?;]){0,35}?\\b${CORRECTION_MARKERS}\\b[,:\\s—-]*)((?:₹|rs\\.?|inr)?\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d{3,6})(?:\\s*(?:\\/-|rupees|rupaye|rs))?)`,
   'gi'
 );
 
-// Matches dangling correction with no replacement amount: e.g. "₹2,000, no..." or "₹2,000, no"
+// Only treat as dangling correction if the correction marker is at the end (not followed by nouns like "no extra labour")
 const DANGLING_CORRECTION_RE = new RegExp(
-  `(${AMOUNT_TOKEN})([^.!?;]{0,30}?\\b${CORRECTION_MARKERS}\\b[.,\\s—-]*)$`,
+  `(${AMOUNT_TOKEN})((?:(?!\\b\\d{3,6}\\b)[^.!?;]){0,25}?\\b${CORRECTION_MARKERS}\\b[.,…\\s—-]*)$`,
   'i'
 );
+
+const PARTS_DIMENSION_RE = /\b(?:gas|parts?|material|coil|motor|valve|pipe)\b/i;
+const LABOUR_DIMENSION_RE = /\b(?:labour|labor|service|visit)\b/i;
+
+function isCrossDimensionCorrection(leftText: string, rightText: string): boolean {
+  if (/\btotal\b/i.test(leftText) || /\btotal\b/i.test(rightText)) {
+    return false;
+  }
+  const leftParts = PARTS_DIMENSION_RE.test(leftText);
+  const leftLabour = LABOUR_DIMENSION_RE.test(leftText);
+  const rightParts = PARTS_DIMENSION_RE.test(rightText);
+  const rightLabour = LABOUR_DIMENSION_RE.test(rightText);
+  return (leftParts && rightLabour && !leftLabour && !rightParts) ||
+    (leftLabour && rightParts && !leftParts && !rightLabour);
+}
 
 export function runRevisionPass(rawTranscript: string): RevisionPassResult {
   const trimmed = rawTranscript.trim();
@@ -46,7 +66,26 @@ export function runRevisionPass(rawTranscript: string): RevisionPassResult {
     let matchedInPass = false;
     activeTranscript = activeTranscript.replace(
       REVOKED_PAIR_RE,
-      (fullMatch, _aFull, aNumStr, _mid, bFull) => {
+      (fullMatch, aFull, aNumStr, mid, bFull, offset: number, whole: string) => {
+        // Check trailing words immediately after bFull in the same clause for dimension mismatch
+        const afterEnd = offset + fullMatch.length;
+        const tailMatch = whole.slice(afterEnd).match(/^[^.!?;]{0,25}/);
+        const rightContext = `${bFull}${tailMatch ? tailMatch[0] : ''}`;
+        const leftContext = `${aFull}${mid}`;
+
+        if (isCrossDimensionCorrection(leftContext, rightContext)) {
+          hasUnresolvedRevision = true;
+          unresolvedSourceSpan = `${fullMatch}${tailMatch ? tailMatch[0] : ''}`.trim();
+          auditTrail.push({
+            kind: 'UNRESOLVED_REVISION',
+            field: 'price_boundary.amount',
+            value: String(aNumStr).replace(/,/g, ''),
+            sourceSpan: unresolvedSourceSpan,
+            reason: 'Amounts in correction appear to belong to different cost dimensions.',
+          });
+          return fullMatch;
+        }
+
         matchedInPass = true;
         const aNum = Number(String(aNumStr).replace(/,/g, ''));
         if (!Number.isNaN(aNum) && aNum > 0) {
@@ -65,23 +104,27 @@ export function runRevisionPass(rawTranscript: string): RevisionPassResult {
     if (!matchedInPass) break;
   }
 
-  // Check for dangling correction with no replacement value
+  // Only flag dangling correction if it's not a negated noun phrase like "parts illa"
   const danglingMatch = activeTranscript.match(DANGLING_CORRECTION_RE);
   if (danglingMatch) {
-    const aNum = Number(String(danglingMatch[2]).replace(/,/g, ''));
-    if (!Number.isNaN(aNum) && aNum > 0) {
-      revokedAmounts.push(aNum);
-      auditTrail.push({
-        kind: 'UNRESOLVED_REVISION',
-        field: 'price_boundary.amount',
-        value: String(aNum),
-        sourceSpan: danglingMatch[0].trim(),
-        reason: 'Speaker revoked initial amount without providing a replacement value.',
-      });
+    const midText = danglingMatch[3] ?? '';
+    const hasNounBeforeMarker = /\b(?:parts?|labour|extra|gas)\b/i.test(midText);
+    if (!hasNounBeforeMarker) {
+      const aNum = Number(String(danglingMatch[2]).replace(/,/g, ''));
+      if (!Number.isNaN(aNum) && aNum > 0) {
+        revokedAmounts.push(aNum);
+        auditTrail.push({
+          kind: 'UNRESOLVED_REVISION',
+          field: 'price_boundary.amount',
+          value: String(aNum),
+          sourceSpan: danglingMatch[0].trim(),
+          reason: 'Speaker revoked initial amount without providing a replacement value.',
+        });
+      }
+      hasUnresolvedRevision = true;
+      unresolvedSourceSpan = danglingMatch[0].trim();
+      activeTranscript = activeTranscript.replace(DANGLING_CORRECTION_RE, '').trim();
     }
-    hasUnresolvedRevision = true;
-    unresolvedSourceSpan = danglingMatch[0].trim();
-    activeTranscript = activeTranscript.replace(DANGLING_CORRECTION_RE, '').trim();
   }
 
   return {
