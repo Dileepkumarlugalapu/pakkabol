@@ -1,3 +1,5 @@
+import { hasIndicPriceContext } from './indicParser';
+
 export type AuditEventKind =
   | 'REVOKED_VALUE'
   | 'UNRESOLVED_REVISION'
@@ -41,6 +43,12 @@ const DANGLING_CORRECTION_RE = new RegExp(
 
 const PARTS_DIMENSION_RE = /\b(?:gas|parts?|material|coil|motor|valve|pipe)\b/i;
 const LABOUR_DIMENSION_RE = /\b(?:labour|labor|service|visit)\b/i;
+const PRICE_CUE_RE =
+  /(?:₹|\brs\.?|\binr\b|\brupees?\b|\brupaye\b|\/-|\d{1,3},\d{3}|\b(?:price|cost|charge|charges|rate|budget|max|maximum|total|amount|bill|fee|fees|labour|labor|parts?|gas|extra)\b)/i;
+
+function hasPriceCue(text: string): boolean {
+  return PRICE_CUE_RE.test(text) || hasIndicPriceContext(text);
+}
 
 function isCrossDimensionCorrection(leftText: string, rightText: string): boolean {
   if (/\btotal\b/i.test(leftText) || /\btotal\b/i.test(rightText)) {
@@ -87,8 +95,12 @@ export function runRevisionPass(rawTranscript: string): RevisionPassResult {
         }
 
         matchedInPass = true;
+        const precedingWindow = whole.slice(Math.max(0, offset - 25), offset);
+        const revokedHadPriceCue =
+          hasPriceCue(String(aFull)) || hasPriceCue(leftContext) || hasPriceCue(precedingWindow);
+
         const aNum = Number(String(aNumStr).replace(/,/g, ''));
-        if (!Number.isNaN(aNum) && aNum > 0) {
+        if (revokedHadPriceCue && !Number.isNaN(aNum) && aNum > 0) {
           revokedAmounts.push(aNum);
           auditTrail.push({
             kind: 'REVOKED_VALUE',
@@ -99,6 +111,9 @@ export function runRevisionPass(rawTranscript: string): RevisionPassResult {
           });
         }
         const replacement = String(bFull).trim();
+        if (!revokedHadPriceCue) {
+          return replacement;
+        }
         return /^(?:₹|rs\.?|inr)/i.test(replacement) ? replacement : `₹${replacement}`;
       }
     );

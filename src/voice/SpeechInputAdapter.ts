@@ -3,12 +3,19 @@ import { mapSpeechError, SpeechLanguage } from './speech';
 
 export type SupportedVoiceLang = SpeechLanguage | 'te-IN' | 'kn-IN';
 
+export type ConfidencePolicy = 'block_below_threshold' | 'readback_only';
+
 export interface SpeechCaptureResult {
   transcript: string;
+  interimTranscript: string;
   confidence: number | null;
+  rawConfidences: Array<number | null>;
   sourceMode: 'live_mic' | 'recorded_audio' | 'manual_edit';
   lowConfidenceAmount: number | null;
   lowConfidencePrompt: string | null;
+  blockTranscript: boolean;
+  requiresReadbackConsent: boolean;
+  effectivePolicy: ConfidencePolicy;
 }
 
 export interface SpeechInputAdapter {
@@ -17,25 +24,75 @@ export interface SpeechInputAdapter {
   stop(): void;
 }
 
-export function detectLowConfidenceNumeric(
+export function resolveEffectiveConfidencePolicy(
+  confidence: number | null | undefined,
+  configuredPolicy: ConfidencePolicy = 'block_below_threshold'
+): ConfidencePolicy {
+  if (confidence === null || confidence === undefined || confidence === 0) {
+    return 'readback_only';
+  }
+  return configuredPolicy;
+}
+
+export function evaluateUtteranceConfidence(
   transcript: string,
-  confidence: number | null | undefined
-): { amount: number | null; prompt: string | null } {
+  confidence: number | null | undefined,
+  configuredPolicy: ConfidencePolicy = 'block_below_threshold'
+): {
+  amount: number | null;
+  prompt: string | null;
+  blockTranscript: boolean;
+  requiresReadbackConsent: boolean;
+  effectivePolicy: ConfidencePolicy;
+} {
+  const effectivePolicy = resolveEffectiveConfidencePolicy(confidence, configuredPolicy);
   const numMatch = transcript.match(/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{3})+|\d{3,6})/i);
   if (!numMatch) {
-    return { amount: null, prompt: null };
+    return {
+      amount: null,
+      prompt: null,
+      blockTranscript: false,
+      requiresReadbackConsent: false,
+      effectivePolicy,
+    };
   }
   const amount = Number(numMatch[1].replace(/,/g, ''));
   if (Number.isNaN(amount) || amount <= 0) {
-    return { amount: null, prompt: null };
+    return {
+      amount: null,
+      prompt: null,
+      blockTranscript: false,
+      requiresReadbackConsent: false,
+      effectivePolicy,
+    };
   }
-  if (confidence === null || confidence === undefined || confidence < 0.85) {
+  const isLowOrMissing =
+    confidence === null || confidence === undefined || confidence === 0 || confidence < 0.85;
+  if (!isLowOrMissing) {
+    return {
+      amount: null,
+      prompt: null,
+      blockTranscript: false,
+      requiresReadbackConsent: false,
+      effectivePolicy,
+    };
+  }
+  if (effectivePolicy === 'block_below_threshold') {
     return {
       amount,
       prompt: `I may have heard ₹${amount} incorrectly. Please say only the total amount again.`,
+      blockTranscript: true,
+      requiresReadbackConsent: true,
+      effectivePolicy,
     };
   }
-  return { amount: null, prompt: null };
+  return {
+    amount,
+    prompt: `Utterance confidence (${confidence ?? 'unavailable'}) is low — ₹${amount} is proposed for forced-choice readback only and cannot auto-confirm.`,
+    blockTranscript: false,
+    requiresReadbackConsent: true,
+    effectivePolicy,
+  };
 }
 
 interface SpeechRecognitionLike extends EventTarget {
@@ -66,11 +123,17 @@ export class BrowserSpeechAdapter implements SpeechInputAdapter {
   private recognition: SpeechRecognitionLike | null = null;
   private readonly lang: SupportedVoiceLang;
   private readonly factory: SpeechRecognitionFactory;
+  private readonly confidencePolicy: ConfidencePolicy;
 
-  constructor(lang: SupportedVoiceLang, factory: SpeechRecognitionFactory = defaultRecognitionFactory) {
+  constructor(
+    lang: SupportedVoiceLang,
+    factory: SpeechRecognitionFactory = defaultRecognitionFactory,
+    confidencePolicy: ConfidencePolicy = 'block_below_threshold'
+  ) {
     // Language is strictly pinned per role — never auto-detect
     this.lang = lang;
     this.factory = factory;
+    this.confidencePolicy = confidencePolicy;
   }
 
   start(
@@ -89,6 +152,7 @@ export class BrowserSpeechAdapter implements SpeechInputAdapter {
     rec.interimResults = true;
 
     let accumulated = '';
+    const rawConfidences: Array<number | null> = [];
     rec.onresult = (event) => {
       let latestConfidence: number | null = null;
       let interim = '';
@@ -96,23 +160,34 @@ export class BrowserSpeechAdapter implements SpeechInputAdapter {
         const item = event.results[i];
         const alt = item[0];
         const text = alt?.transcript ?? '';
-        if (typeof alt?.confidence === 'number') {
-          latestConfidence = alt.confidence;
+        const conf = typeof alt?.confidence === 'number' ? alt.confidence : null;
+        if (conf !== null) {
+          latestConfidence = conf;
         }
         if (item.isFinal) {
+          rawConfidences.push(conf);
           accumulated = `${accumulated} ${text}`.trim();
         } else {
           interim = `${interim} ${text}`.trim();
         }
       }
-      const combined = `${accumulated} ${interim}`.trim();
-      const lowConf = detectLowConfidenceNumeric(combined, latestConfidence);
+      const evalTarget = accumulated || interim;
+      const confEval = evaluateUtteranceConfidence(
+        evalTarget,
+        latestConfidence,
+        this.confidencePolicy
+      );
       onResult({
-        transcript: combined,
+        transcript: accumulated,
+        interimTranscript: interim,
         confidence: latestConfidence,
+        rawConfidences: [...rawConfidences],
         sourceMode: 'live_mic',
-        lowConfidenceAmount: lowConf.amount,
-        lowConfidencePrompt: lowConf.prompt,
+        lowConfidenceAmount: confEval.amount,
+        lowConfidencePrompt: confEval.prompt,
+        blockTranscript: confEval.blockTranscript,
+        requiresReadbackConsent: confEval.requiresReadbackConsent,
+        effectivePolicy: confEval.effectivePolicy,
       });
     };
 
@@ -137,6 +212,12 @@ export interface RecordedAudioConfig {
   verifiedTranscript: string;
   lang: SupportedVoiceLang;
   speaker: Party;
+}
+
+export function getRecordedModeBadge(audioUrl: string | null | undefined): string {
+  return audioUrl
+    ? 'Recorded technician audio · live extraction and verification'
+    : 'Deterministic sample';
 }
 
 export class RecordedAudioAdapter implements SpeechInputAdapter {
@@ -167,10 +248,15 @@ export class RecordedAudioAdapter implements SpeechInputAdapter {
 
     onResult({
       transcript: this.config.verifiedTranscript,
+      interimTranscript: '',
       confidence: 1.0,
+      rawConfidences: [1.0],
       sourceMode: 'recorded_audio',
       lowConfidenceAmount: null,
       lowConfidencePrompt: null,
+      blockTranscript: false,
+      requiresReadbackConsent: false,
+      effectivePolicy: 'readback_only',
     });
     onEnd?.();
   }
@@ -198,10 +284,15 @@ export class EditableTranscriptAdapter implements SpeechInputAdapter {
   ): void {
     onResult({
       transcript: this.text,
+      interimTranscript: '',
       confidence: null,
+      rawConfidences: [],
       sourceMode: 'manual_edit',
       lowConfidenceAmount: null,
       lowConfidencePrompt: null,
+      blockTranscript: false,
+      requiresReadbackConsent: false,
+      effectivePolicy: 'readback_only',
     });
     onEnd?.();
   }

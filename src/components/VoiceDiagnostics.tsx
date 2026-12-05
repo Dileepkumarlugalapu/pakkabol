@@ -1,6 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BrowserSpeechAdapter, SupportedVoiceLang } from '../voice/SpeechInputAdapter';
 import { BrowserTTSAdapter } from '../voice/SpeechOutputAdapter';
+
+const QUALITY_STORAGE_KEY = 'pakkabol:voiceDiagnostics:qualityPassed';
+
+function loadPersistedQuality(): Partial<Record<SupportedVoiceLang, boolean>> {
+  if (typeof window === 'undefined' || !window.localStorage) return {};
+  try {
+    const raw = window.localStorage.getItem(QUALITY_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Partial<Record<SupportedVoiceLang, boolean>>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePersistedQuality(map: Partial<Record<SupportedVoiceLang, boolean>>): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(QUALITY_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
 
 interface LanguageDiagRow {
   lang: SupportedVoiceLang;
@@ -8,6 +29,7 @@ interface LanguageDiagRow {
   apiDetected: boolean;
   testAttempted: boolean;
   transcriptReturned: string;
+  rawConfidences: Array<number | null>;
   qualityPassed: boolean;
   ttsVoicesCount: number;
 }
@@ -27,7 +49,11 @@ export function VoiceDiagnostics() {
   );
   const [testingLang, setTestingLang] = useState<SupportedVoiceLang | null>(null);
 
-  const ttsAdapter = new BrowserTTSAdapter();
+  const ttsAdapter = useMemo(() => new BrowserTTSAdapter(), []);
+  useEffect(() => {
+    return () => ttsAdapter.dispose();
+  }, [ttsAdapter]);
+
   const apiPresent =
     typeof window !== 'undefined' &&
     Boolean(
@@ -35,17 +61,19 @@ export function VoiceDiagnostics() {
         (window as unknown as Record<string, unknown>).webkitSpeechRecognition
     );
 
-  const [rows, setRows] = useState<LanguageDiagRow[]>(() =>
-    TARGET_LANGS.map((t) => ({
+  const [rows, setRows] = useState<LanguageDiagRow[]>(() => {
+    const persisted = loadPersistedQuality();
+    return TARGET_LANGS.map((t) => ({
       lang: t.lang,
       label: t.label,
       apiDetected: apiPresent,
       testAttempted: false,
       transcriptReturned: '',
-      qualityPassed: false,
+      rawConfidences: [],
+      qualityPassed: Boolean(persisted[t.lang]),
       ttsVoicesCount: ttsAdapter.getInstalledVoicesFor(t.lang).length,
-    }))
-  );
+    }));
+  });
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -79,7 +107,12 @@ export function VoiceDiagnostics() {
         setRows((prev) =>
           prev.map((r) =>
             r.lang === lang
-              ? { ...r, testAttempted: true, transcriptReturned: res.transcript }
+              ? {
+                  ...r,
+                  testAttempted: true,
+                  transcriptReturned: res.transcript || res.interimTranscript,
+                  rawConfidences: res.rawConfidences,
+                }
               : r
           )
         );
@@ -103,9 +136,17 @@ export function VoiceDiagnostics() {
   }
 
   function toggleQualityPassed(lang: SupportedVoiceLang) {
-    setRows((prev) =>
-      prev.map((r) => (r.lang === lang ? { ...r, qualityPassed: !r.qualityPassed } : r))
-    );
+    setRows((prev) => {
+      const next = prev.map((r) =>
+        r.lang === lang ? { ...r, qualityPassed: !r.qualityPassed } : r
+      );
+      const persisted: Partial<Record<SupportedVoiceLang, boolean>> = {};
+      for (const r of next) {
+        persisted[r.lang] = r.qualityPassed;
+      }
+      savePersistedQuality(persisted);
+      return next;
+    });
   }
 
   return (
@@ -171,6 +212,14 @@ export function VoiceDiagnostics() {
                   </div>
                   {row.transcriptReturned && (
                     <div className="source-quote">Returned: “{row.transcriptReturned}”</div>
+                  )}
+                  {row.testAttempted && (
+                    <div className="source-quote">
+                      Raw utterance confidence:{' '}
+                      {row.rawConfidences.length > 0
+                        ? row.rawConfidences.map((c) => (c === null ? 'undefined' : String(c))).join(', ')
+                        : 'none returned'}
+                    </div>
                   )}
                 </div>
               );

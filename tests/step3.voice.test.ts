@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { extractCommitments } from '../src/engine/extractor';
+import { runRevisionPass } from '../src/engine/revisionPass';
 import {
   BrowserSpeechAdapter,
-  detectLowConfidenceNumeric,
   EditableTranscriptAdapter,
+  evaluateUtteranceConfidence,
+  getRecordedModeBadge,
   RecordedAudioAdapter,
   SpeechCaptureResult,
 } from '../src/voice/SpeechInputAdapter';
@@ -13,76 +16,107 @@ import {
   VoiceCatalog,
 } from '../src/voice/SpeechOutputAdapter';
 
-describe('Step 3: Pluggable Speech Adapters & Numeric Confidence Gate', () => {
-  it('flags numeric tokens when confidence < 0.85 or missing', () => {
-    const low = detectLowConfidenceNumeric('Maximum ₹1,500 including parts', 0.72);
-    expect(low.amount).toBe(1500);
-    expect(low.prompt).toBe(
+describe('Step 3: Pluggable Speech Adapters & Utterance Confidence Gate', () => {
+  it('evaluates utterance confidence with block_below_threshold and readback_only policies', () => {
+    const blocked = evaluateUtteranceConfidence(
+      'Maximum ₹1,500 including parts',
+      0.72,
+      'block_below_threshold'
+    );
+    expect(blocked.amount).toBe(1500);
+    expect(blocked.blockTranscript).toBe(true);
+    expect(blocked.effectivePolicy).toBe('block_below_threshold');
+    expect(blocked.prompt).toBe(
       'I may have heard ₹1500 incorrectly. Please say only the total amount again.'
     );
 
-    const missing = detectLowConfidenceNumeric('1800 total', undefined);
-    expect(missing.amount).toBe(1800);
-    expect(missing.prompt).toBe(
-      'I may have heard ₹1800 incorrectly. Please say only the total amount again.'
+    const readback = evaluateUtteranceConfidence(
+      'Maximum ₹1,500 including parts',
+      0.72,
+      'readback_only'
     );
+    expect(readback.amount).toBe(1500);
+    expect(readback.blockTranscript).toBe(false);
+    expect(readback.requiresReadbackConsent).toBe(true);
+    expect(readback.effectivePolicy).toBe('readback_only');
 
-    const high = detectLowConfidenceNumeric('₹1,500', 0.91);
+    // Confidence 0 or undefined defaults to readback_only even when configured as block_below_threshold
+    const zeroConf = evaluateUtteranceConfidence('1800 total', 0, 'block_below_threshold');
+    expect(zeroConf.effectivePolicy).toBe('readback_only');
+    expect(zeroConf.blockTranscript).toBe(false);
+    expect(zeroConf.requiresReadbackConsent).toBe(true);
+
+    const missingConf = evaluateUtteranceConfidence(
+      '1800 total',
+      undefined,
+      'block_below_threshold'
+    );
+    expect(missingConf.effectivePolicy).toBe('readback_only');
+    expect(missingConf.blockTranscript).toBe(false);
+    expect(missingConf.requiresReadbackConsent).toBe(true);
+
+    const high = evaluateUtteranceConfidence('₹1,500', 0.91, 'block_below_threshold');
     expect(high.amount).toBeNull();
     expect(high.prompt).toBeNull();
-
-    const noNumber = detectLowConfidenceNumeric('Replace the leaking pipe', 0.5);
-    expect(noNumber.amount).toBeNull();
-    expect(noNumber.prompt).toBeNull();
+    expect(high.blockTranscript).toBe(false);
   });
 
-  it('BrowserSpeechAdapter pins lang per role and flags low-confidence numeric results', () => {
-    let capturedLang = '';
+  it('BrowserSpeechAdapter pins lang per role (no auto-detect), tracks rawConfidences, and separates interim', () => {
+    const capturedLangs: string[] = [];
 
-    const fakeRec = {
-      lang: '',
-      continuous: false,
-      interimResults: false,
-      onresult: null as ((ev: unknown) => void) | null,
-      onerror: null as ((ev: { error: string }) => void) | null,
-      onend: null as (() => void) | null,
-      start: () => {
-        capturedLang = fakeRec.lang;
-      },
-      stop: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(() => true),
+    const makeFakeRec = () => {
+      const rec = {
+        lang: '',
+        continuous: false,
+        interimResults: false,
+        onresult: null as ((ev: unknown) => void) | null,
+        onerror: null as ((ev: { error: string }) => void) | null,
+        onend: null as (() => void) | null,
+        start: () => {
+          capturedLangs.push(rec.lang);
+        },
+        stop: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(() => true),
+      };
+      return rec;
     };
 
-    const adapter = new BrowserSpeechAdapter('te-IN', () => fakeRec as never);
-    const results: SpeechCaptureResult[] = [];
-    const errors: string[] = [];
+    const customerRec = makeFakeRec();
+    const techRec = makeFakeRec();
+    const customerAdapter = new BrowserSpeechAdapter('te-IN', () => customerRec as never);
+    const techAdapter = new BrowserSpeechAdapter('kn-IN', () => techRec as never);
 
-    adapter.start(
+    const results: SpeechCaptureResult[] = [];
+    customerAdapter.start(
       (res) => results.push(res),
-      (err) => errors.push(err)
+      () => {}
+    );
+    techAdapter.start(
+      () => {},
+      () => {}
     );
 
-    expect(capturedLang).toBe('te-IN');
-    expect(errors).toEqual([]);
+    expect(capturedLangs).toEqual(['te-IN', 'kn-IN']);
 
-    // Low confidence numeric result
-    fakeRec.onresult?.({
+    // Interim result does not pollute finalized transcript
+    customerRec.onresult?.({
       resultIndex: 0,
       results: {
         length: 1,
         0: {
-          isFinal: true,
+          isFinal: false,
           0: { transcript: '₹1,500', confidence: 0.6 },
         },
       },
     });
-    expect(results[0].lowConfidenceAmount).toBe(1500);
-    expect(results[0].lowConfidencePrompt).toContain('I may have heard ₹1500 incorrectly');
+    expect(results[0].transcript).toBe('');
+    expect(results[0].interimTranscript).toBe('₹1,500');
+    expect(results[0].blockTranscript).toBe(true);
 
-    // High confidence numeric result
-    fakeRec.onresult?.({
+    // Final result with high confidence records rawConfidences
+    customerRec.onresult?.({
       resultIndex: 0,
       results: {
         length: 1,
@@ -92,8 +126,9 @@ describe('Step 3: Pluggable Speech Adapters & Numeric Confidence Gate', () => {
         },
       },
     });
-    expect(results[1].lowConfidencePrompt).toBeNull();
-    expect(results[1].sourceMode).toBe('live_mic');
+    expect(results[1].transcript).toBe('₹1,600');
+    expect(results[1].rawConfidences).toEqual([0.93]);
+    expect(results[1].blockTranscript).toBe(false);
   });
 
   it('BrowserSpeechAdapter reports unavailable when factory returns null', () => {
@@ -106,32 +141,52 @@ describe('Step 3: Pluggable Speech Adapters & Numeric Confidence Gate', () => {
     expect(errors[0]).toContain('unavailable');
   });
 
-  it('RecordedAudioAdapter emits verifiedTranscript directly without mic', () => {
-    const adapter = new RecordedAudioAdapter({
-      audioUrl: null,
-      verifiedTranscript: 'ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ಒಂದು ಸಾವಿರದ ಐನೂರು ಲೇಬರ್ ಮಾತ್ರ, ಪಾರ್ಟ್ಸ್ ಬೇರೆ.',
-      lang: 'kn-IN',
-      speaker: 'technician',
+  it('RecordedAudioAdapter never calls getUserMedia or SpeechRecognition and emits verifiedTranscript', () => {
+    const getUserMediaSpy = vi.fn();
+    const speechRecSpy = vi.fn();
+
+    vi.stubGlobal('navigator', {
+      mediaDevices: { getUserMedia: getUserMediaSpy },
+    });
+    vi.stubGlobal('window', {
+      SpeechRecognition: speechRecSpy,
+      webkitSpeechRecognition: speechRecSpy,
     });
 
-    const results: SpeechCaptureResult[] = [];
-    let ended = false;
-    adapter.start(
-      (res) => results.push(res),
-      () => {},
-      () => {
-        ended = true;
-      }
+    try {
+      const adapter = new RecordedAudioAdapter({
+        audioUrl: null,
+        verifiedTranscript: 'ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ಒಂದು ಸಾವಿರದ ಐನೂರು ಲೇಬರ್ ಮಾತ್ರ, ಪಾರ್ಟ್ಸ್ ಬೇರೆ.',
+        lang: 'kn-IN',
+        speaker: 'technician',
+      });
+
+      const results: SpeechCaptureResult[] = [];
+      let ended = false;
+      adapter.start(
+        (res) => results.push(res),
+        () => {},
+        () => {
+          ended = true;
+        }
+      );
+
+      expect(ended).toBe(true);
+      expect(getUserMediaSpy).not.toHaveBeenCalled();
+      expect(speechRecSpy).not.toHaveBeenCalled();
+      expect(results[0].sourceMode).toBe('recorded_audio');
+      expect(results[0].confidence).toBe(1.0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('getRecordedModeBadge distinguishes audioUrl present vs missing', () => {
+    expect(getRecordedModeBadge(null)).toBe('Deterministic sample');
+    expect(getRecordedModeBadge(undefined)).toBe('Deterministic sample');
+    expect(getRecordedModeBadge('/clips/tech-kn.mp3')).toBe(
+      'Recorded technician audio · live extraction and verification'
     );
-
-    expect(ended).toBe(true);
-    expect(results[0]).toEqual({
-      transcript: 'ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ಒಂದು ಸಾವಿರದ ಐನೂರು ಲೇಬರ್ ಮಾತ್ರ, ಪಾರ್ಟ್ಸ್ ಬೇರೆ.',
-      confidence: 1.0,
-      sourceMode: 'recorded_audio',
-      lowConfidenceAmount: null,
-      lowConfidencePrompt: null,
-    });
   });
 
   it('EditableTranscriptAdapter emits manual_edit transcript', () => {
@@ -145,19 +200,23 @@ describe('Step 3: Pluggable Speech Adapters & Numeric Confidence Gate', () => {
     expect(results[0].transcript).toBe('Maximum ₹1,600 all inclusive.');
   });
 
-  it('expandNumbersForTTS expands ₹ amounts to words in en-IN, te-IN, and kn-IN', () => {
+  it('expandNumbersForTTS expands ₹ amounts to native script and never passes English words to te-IN/kn-IN', () => {
     expect(expandNumbersForTTS('Total ₹1,500?', 'en-IN')).toBe(
       'Total one thousand five hundred rupees?'
     );
-    expect(expandNumbersForTTS('మొత్తం ₹1,500', 'te-IN')).toBe(
-      'మొత్తం వెయ్యి ఐదు వందలు రూపాయలు'
-    );
-    expect(expandNumbersForTTS('ಒಟ್ಟು ₹1,500', 'kn-IN')).toBe(
-      'ಒಟ್ಟು ಒಂದು ಸಾವಿರದ ಐನೂರು ರೂಪಾಯಿ'
-    );
+    expect(expandNumbersForTTS(1500, 'te-IN')).toBe('వెయ్యి ఐదు వందలు రూపాయలు');
+    expect(expandNumbersForTTS(1500, 'kn-IN')).toBe('ಒಂದು ಸಾವಿರದ ಐನೂರು ರೂಪಾಯಿ');
+
+    // Unmapped amount in te-IN and kn-IN must NOT fall back to English words
+    const unmappedTe = expandNumbersForTTS('₹1,250', 'te-IN');
+    const unmappedKn = expandNumbersForTTS('₹1,250', 'kn-IN');
+    expect(unmappedTe).not.toMatch(/rupees|thousand|hundred/i);
+    expect(unmappedKn).not.toMatch(/rupees|thousand|hundred/i);
+    expect(unmappedTe).toContain('రూపాయలు');
+    expect(unmappedKn).toContain('ರೂಪಾಯಿ');
   });
 
-  it('BrowserTTSAdapter listens to voiceschanged and falls back to BundledAudioAdapter when missing', async () => {
+  it('BrowserTTSAdapter surfaces voiceUnavailable=true when no voice and no bundled clip exist', async () => {
     let voices: SpeechSynthesisVoice[] = [];
     const listenerHolder: { cb: (() => void) | null } = { cb: null };
     const spoken: unknown[] = [];
@@ -174,16 +233,17 @@ describe('Step 3: Pluggable Speech Adapters & Numeric Confidence Gate', () => {
     const fallback = new BundledAudioAdapter();
     const tts = new BrowserTTSAdapter(catalog, fallback);
 
-    expect(tts.hasVoiceFor('te-IN')).toBe(false);
-    const resFallback = await tts.speak('Total ₹1,500', 'te-IN');
+    expect(tts.hasVoiceFor('kn-IN')).toBe(false);
+    const resFallback = await tts.speak('ಒಟ್ಟು ₹1,500', 'kn-IN');
     expect(resFallback.usedFallback).toBe(true);
+    expect(resFallback.voiceUnavailable).toBe(true);
+    expect(resFallback.spokenText).toContain('ಒಂದು ಸಾವಿರದ ಐನೂರು');
 
     // Simulate voiceschanged firing with a Telugu voice
     voices = [{ lang: 'te-IN', name: 'Telugu India' } as SpeechSynthesisVoice];
     listenerHolder.cb?.();
     expect(tts.hasVoiceFor('te-IN')).toBe(true);
 
-    // Stub global SpeechSynthesisUtterance if running in Node
     const prevUtterance = (globalThis as Record<string, unknown>).SpeechSynthesisUtterance;
     (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = class {
       text: string;
@@ -198,9 +258,35 @@ describe('Step 3: Pluggable Speech Adapters & Numeric Confidence Gate', () => {
     try {
       const resNative = await tts.speak('మొత్తం ₹1,500', 'te-IN');
       expect(resNative.usedFallback).toBe(false);
+      expect(resNative.voiceUnavailable).toBe(false);
       expect(spoken.length).toBe(1);
     } finally {
       (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = prevUtterance;
     }
+  });
+
+  it('revisionPass only adds ₹ prefix when revoked value had a price cue and keeps rawTranscript immutable', () => {
+    const raw1 = '2 ACs, no, 3 ACs';
+    const rev1 = runRevisionPass(raw1);
+    expect(rev1.rawTranscript).toBe(raw1);
+    expect(extractCommitments('customer', raw1).price.amount.value).toBeNull();
+
+    const raw2 = 'Come at 5, no, 6';
+    const rev2 = runRevisionPass(raw2);
+    expect(rev2.rawTranscript).toBe(raw2);
+    expect(extractCommitments('customer', raw2).price.amount.value).toBeNull();
+
+    const raw3 = '200 ml, no, 300 ml';
+    const rev3 = runRevisionPass(raw3);
+    expect(rev3.rawTranscript).toBe(raw3);
+    expect(rev3.activeTranscript).not.toContain('₹');
+    expect(extractCommitments('customer', raw3).price.amount.value).toBeNull();
+
+    const raw4 = '₹2,000, no, 1,500';
+    const rev4 = runRevisionPass(raw4);
+    expect(rev4.rawTranscript).toBe(raw4);
+    expect(rev4.revokedAmounts).toEqual([2000]);
+    expect(rev4.activeTranscript).toContain('₹1,500');
+    expect(extractCommitments('customer', raw4).price.amount.value).toBe(1500);
   });
 });

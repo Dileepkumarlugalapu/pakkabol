@@ -29,6 +29,8 @@ import {
 } from './voice/speech';
 import {
   BrowserSpeechAdapter,
+  ConfidencePolicy,
+  getRecordedModeBadge,
   RecordedAudioAdapter,
   SpeechInputAdapter,
   SupportedVoiceLang,
@@ -46,8 +48,11 @@ export default function App() {
   const [recordingParty, setRecordingParty] = useState<Party | 'resolution' | null>(null);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [lowConfidencePrompt, setLowConfidencePrompt] = useState<string | null>(null);
+  const [confidencePolicy] = useState<ConfidencePolicy>('block_below_threshold');
+  const [ttsFallbackNotice, setTtsFallbackNotice] = useState<string | null>(null);
   const [isDemoSampleMode, setIsDemoSampleMode] = useState(false);
   const [isRecordedAudioMode, setIsRecordedAudioMode] = useState(false);
+  const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
 
   const [resolutions, setResolutions] = useState<Partial<Record<TermId, ResolutionRecord>>>({});
   const [resolutionDraft, setResolutionDraft] = useState('');
@@ -162,19 +167,20 @@ export default function App() {
           : resolutionDraft;
 
     const pinnedLang = target === 'technician' ? technicianLang : customerLang;
-    const adapter = new BrowserSpeechAdapter(pinnedLang);
+    const adapter = new BrowserSpeechAdapter(pinnedLang, undefined, confidencePolicy);
 
     try {
       voiceRef.current = adapter;
       setRecordingParty(target);
       adapter.start(
         (result) => {
+          setInterimText(result.interimTranscript);
           if (result.lowConfidencePrompt) {
             setLowConfidencePrompt(result.lowConfidencePrompt);
-            return;
+          } else {
+            setLowConfidencePrompt(null);
           }
-          if (!result.transcript) return;
-          setLowConfidencePrompt(null);
+          if (result.blockTranscript || !result.transcript) return;
           const combined = [baseText.trim(), result.transcript].filter(Boolean).join(' ');
           if (target === 'customer') {
             updateCustomerTranscript(combined);
@@ -205,8 +211,9 @@ export default function App() {
     setSpeechError(null);
     setLowConfidencePrompt(null);
     setTechnicianLang('kn-IN');
+    const audioUrl: string | null = null;
     const adapter = new RecordedAudioAdapter({
-      audioUrl: null,
+      audioUrl,
       verifiedTranscript:
         'ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ಒಂದು ಸಾವಿರದ ಐನೂರು ಲೇಬರ್ ಮಾತ್ರ, ಪಾರ್ಟ್ಸ್ ಬೇರೆ.',
       lang: 'kn-IN',
@@ -214,6 +221,7 @@ export default function App() {
     });
     adapter.start(
       (result) => {
+        setRecordedAudioUrl(audioUrl);
         setIsRecordedAudioMode(true);
         updateTechnicianTranscript(result.transcript, false, true);
       },
@@ -379,7 +387,7 @@ export default function App() {
           )}
           {isRecordedAudioMode && (
             <span className="pill pill-demo" data-testid="recorded-audio-badge">
-              Recorded technician audio · live extraction and verification
+              {getRecordedModeBadge(recordedAudioUrl)}
             </span>
           )}
           <button type="button" className="btn" onClick={loadFrozenDemoSample}>
@@ -605,12 +613,35 @@ export default function App() {
                 <button
                   type="button"
                   className="btn"
-                  disabled={!capabilities.synthesisSupported}
-                  onClick={() => ttsRef.current?.speak(activeIntervention.question, customerLang)}
+                  onClick={async () => {
+                    if (!ttsRef.current) {
+                      setTtsFallbackNotice(activeIntervention.question);
+                      return;
+                    }
+                    const res = await ttsRef.current.speak(
+                      activeIntervention.question,
+                      customerLang
+                    );
+                    if (res.voiceUnavailable) {
+                      setTtsFallbackNotice(res.spokenText);
+                    } else {
+                      setTtsFallbackNotice(null);
+                    }
+                  }}
                 >
                   Speak Question
                 </button>
               </div>
+              {ttsFallbackNotice && (
+                <div
+                  className="banner banner-warn"
+                  role="status"
+                  style={{ marginTop: 8, marginBottom: 8 }}
+                >
+                  <strong>Voice unavailable, read on screen:</strong>{' '}
+                  <mark>{ttsFallbackNotice}</mark>
+                </div>
+              )}
               <p style={{ margin: '6px 0 10px' }}>{activeIntervention.question}</p>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                 <button

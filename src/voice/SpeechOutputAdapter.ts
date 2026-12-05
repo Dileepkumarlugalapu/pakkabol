@@ -1,7 +1,13 @@
 import { SupportedVoiceLang } from './SpeechInputAdapter';
 
+export interface SpeechSpeakResult {
+  usedFallback: boolean;
+  voiceUnavailable: boolean;
+  spokenText: string;
+}
+
 export interface SpeechOutputAdapter {
-  speak(text: string, lang: SupportedVoiceLang): Promise<{ usedFallback: boolean }>;
+  speak(text: string, lang: SupportedVoiceLang): Promise<SpeechSpeakResult>;
   stop(): void;
 }
 
@@ -24,9 +30,11 @@ const NUMBER_WORDS_TE: Record<number, string> = {
   800: 'ఎనిమిది వందలు',
   1000: 'ఒక వెయ్యి',
   1500: 'వెయ్యి ఐదు వందలు',
+  1600: 'వెయ్యి ఆరు వందలు',
   1800: 'వెయ్యి ఎనిమిది వందలు',
   2000: 'రెండు వేలు',
   2300: 'రెండు వేల మూడు వందలు',
+  2400: 'రెండు వేల నాలుగు వందలు',
   2500: 'రెండున్నర వేలు',
   3000: 'మూడు వేలు',
 };
@@ -37,21 +45,31 @@ const NUMBER_WORDS_KN: Record<number, string> = {
   800: 'ಎಂಟು ನೂರು',
   1000: 'ಒಂದು ಸಾವಿರ',
   1500: 'ಒಂದು ಸಾವಿರದ ಐನೂರು',
+  1600: 'ಒಂದು ಸಾವಿರದ ಆರು ನೂರು',
   1800: 'ಒಂದು ಸಾವಿರದ ಎಂಟು ನೂರು',
   2000: 'ಎರಡು ಸಾವಿರ',
   2300: 'ಎರಡು ಸಾವಿರದ ಮುನ್ನೂರು',
+  2400: 'ಎರಡು ಸಾವಿರದ ನಾಲ್ಕು ನೂರು',
   2500: 'ಎರಡೂವರೆ ಸಾವಿರ',
   3000: 'ಮೂರು ಸಾವಿರ',
 };
 
-export function expandNumbersForTTS(text: string, lang: SupportedVoiceLang): string {
+export function expandNumbersForTTS(
+  input: string | number,
+  lang: SupportedVoiceLang
+): string {
+  const text = typeof input === 'number' ? `₹${input}` : input;
   return text.replace(/₹\s*(\d{1,3}(?:,\d{3})+|\d{3,6})/g, (_full, numStr) => {
     const val = Number(String(numStr).replace(/,/g, ''));
-    if (lang === 'te-IN' && NUMBER_WORDS_TE[val]) {
-      return `${NUMBER_WORDS_TE[val]} రూపాయలు`;
+    if (lang === 'te-IN') {
+      return NUMBER_WORDS_TE[val]
+        ? `${NUMBER_WORDS_TE[val]} రూపాయలు`
+        : `${val} రూపాయలు`;
     }
-    if (lang === 'kn-IN' && NUMBER_WORDS_KN[val]) {
-      return `${NUMBER_WORDS_KN[val]} ರೂಪಾಯಿ`;
+    if (lang === 'kn-IN') {
+      return NUMBER_WORDS_KN[val]
+        ? `${NUMBER_WORDS_KN[val]} ರೂಪಾಯಿ`
+        : `${val} ರೂಪಾಯಿ`;
     }
     if (NUMBER_WORDS_EN[val]) {
       return `${NUMBER_WORDS_EN[val]} rupees`;
@@ -65,6 +83,7 @@ export interface VoiceCatalog {
   speak(utterance: SpeechSynthesisUtterance): void;
   cancel(): void;
   addVoicesChangedListener?(cb: () => void): void;
+  removeVoicesChangedListener?(cb: () => void): void;
 }
 
 function defaultVoiceCatalog(): VoiceCatalog | null {
@@ -75,6 +94,9 @@ function defaultVoiceCatalog(): VoiceCatalog | null {
     cancel: () => window.speechSynthesis.cancel(),
     addVoicesChangedListener: (cb) => {
       window.speechSynthesis.addEventListener('voiceschanged', cb);
+    },
+    removeVoicesChangedListener: (cb) => {
+      window.speechSynthesis.removeEventListener('voiceschanged', cb);
     },
   };
 }
@@ -87,17 +109,18 @@ export class BundledAudioAdapter implements SpeechOutputAdapter {
     this.bundledAudioMap = bundledAudioMap;
   }
 
-  async speak(_text: string, lang: SupportedVoiceLang): Promise<{ usedFallback: boolean }> {
+  async speak(text: string, lang: SupportedVoiceLang): Promise<SpeechSpeakResult> {
     const url = this.bundledAudioMap[lang];
     if (url && typeof Audio !== 'undefined') {
       try {
         this.activeAudio = new Audio(url);
         await this.activeAudio.play();
+        return { usedFallback: true, voiceUnavailable: false, spokenText: text };
       } catch {
-        // Ignore playback errors in restricted/headless environments
+        // Playback failed — surface visible screen fallback
       }
     }
-    return { usedFallback: true };
+    return { usedFallback: true, voiceUnavailable: true, spokenText: text };
   }
 
   stop(): void {
@@ -112,6 +135,7 @@ export class BrowserTTSAdapter implements SpeechOutputAdapter {
   private readonly catalog: VoiceCatalog | null;
   private readonly fallback: BundledAudioAdapter;
   private cachedVoices: SpeechSynthesisVoice[] = [];
+  private readonly voicesChangedHandler: () => void;
 
   constructor(
     catalog: VoiceCatalog | null = defaultVoiceCatalog(),
@@ -119,14 +143,19 @@ export class BrowserTTSAdapter implements SpeechOutputAdapter {
   ) {
     this.catalog = catalog;
     this.fallback = fallback;
+    this.voicesChangedHandler = () => {
+      if (this.catalog) {
+        this.cachedVoices = this.catalog.getVoices();
+      }
+    };
     if (this.catalog) {
       this.cachedVoices = this.catalog.getVoices();
-      this.catalog.addVoicesChangedListener?.(() => {
-        if (this.catalog) {
-          this.cachedVoices = this.catalog.getVoices();
-        }
-      });
+      this.catalog.addVoicesChangedListener?.(this.voicesChangedHandler);
     }
+  }
+
+  dispose(): void {
+    this.catalog?.removeVoicesChangedListener?.(this.voicesChangedHandler);
   }
 
   getInstalledVoicesFor(lang: SupportedVoiceLang): SpeechSynthesisVoice[] {
@@ -138,7 +167,7 @@ export class BrowserTTSAdapter implements SpeechOutputAdapter {
     return this.getInstalledVoicesFor(lang).length > 0;
   }
 
-  async speak(text: string, lang: SupportedVoiceLang): Promise<{ usedFallback: boolean }> {
+  async speak(text: string, lang: SupportedVoiceLang): Promise<SpeechSpeakResult> {
     const expanded = expandNumbersForTTS(text, lang);
     if (!this.catalog || !this.hasVoiceFor(lang) || typeof SpeechSynthesisUtterance === 'undefined') {
       return this.fallback.speak(expanded, lang);
@@ -152,7 +181,7 @@ export class BrowserTTSAdapter implements SpeechOutputAdapter {
     }
     utterance.rate = 0.96;
     this.catalog.speak(utterance);
-    return { usedFallback: false };
+    return { usedFallback: false, voiceUnavailable: false, spokenText: expanded };
   }
 
   stop(): void {
