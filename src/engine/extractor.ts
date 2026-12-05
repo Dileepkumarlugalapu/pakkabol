@@ -1,3 +1,4 @@
+import { runRevisionPass } from './revisionPass';
 import { ExtractedField, Party, PartyCommitments, PriceBasis } from './schema';
 
 const CLAUSE_SPLIT_RE =
@@ -89,7 +90,10 @@ function normalizeSpokenNumbers(text: string): string {
     .replace(/\b(?:eight\s+hundred)\b/gi, '800');
 }
 
-function extractAmount(clauses: string[]): {
+function extractAmount(
+  clauses: string[],
+  allowBareRevisedAmount = false
+): {
   amount: ExtractedField<number | null>;
   isCap: ExtractedField<boolean>;
 } {
@@ -105,7 +109,7 @@ function extractAmount(clauses: string[]): {
   for (const rawClause of clauses) {
     const clause = normalizeSpokenNumbers(rawClause);
     const hadSpokenNumber = clause !== rawClause;
-    if (!PRICE_CONTEXT_RE.test(clause) && !hadSpokenNumber) {
+    if (!PRICE_CONTEXT_RE.test(clause) && !hadSpokenNumber && !allowBareRevisedAmount) {
       continue;
     }
     const cleaned = clause.replace(/\b\d+\s*(?:mm|cm|m|inch|inches|ft|kg|ml)\b/gi, '');
@@ -170,7 +174,8 @@ function extractAmount(clauses: string[]): {
 
 export function extractCommitments(party: Party, rawTranscript: string): PartyCommitments {
   const trimmed = rawTranscript.trim();
-  const clauses = splitClauses(trimmed);
+  const revision = runRevisionPass(trimmed);
+  const clauses = splitClauses(revision.activeTranscript);
 
   const repairItems: string[] = [];
   const repairSources: string[] = [];
@@ -255,7 +260,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   }
 
   // Price & coverage extraction
-  const { amount, isCap } = extractAmount(clauses);
+  const { amount, isCap } = extractAmount(clauses, revision.revokedAmounts.length > 0);
 
   let basisValue: PriceBasis = 'unknown';
   let basisConfidence: ExtractedField<PriceBasis>['confidence'] = 'missing';
@@ -384,7 +389,11 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
         ? 'ambiguous'
         : 'missing';
 
-  if (ambiguousHit && amount.value === null) {
+  if (revision.hasUnresolvedRevision) {
+    amount.value = null;
+    amount.confidence = 'ambiguous';
+    amount.sourcePhrase = revision.unresolvedSourceSpan;
+  } else if (ambiguousHit && amount.value === null) {
     amount.confidence = 'ambiguous';
     amount.sourcePhrase = ambiguousHit;
   }
@@ -392,6 +401,8 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   return {
     party,
     rawTranscript: trimmed,
+    revokedAmounts: revision.revokedAmounts,
+    auditTrail: revision.auditTrail,
     work: {
       repairItems: {
         value: repairItems,

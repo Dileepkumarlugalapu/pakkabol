@@ -1,3 +1,4 @@
+import { compareNormalizedLabourClaims } from './claimNormalizer';
 import { PartyCommitments, TermComparison } from './schema';
 
 function formatList(items: string[]): string {
@@ -280,6 +281,19 @@ function comparePriceBoundary(c: PartyCommitments, t: PartyCommitments): TermCom
   }
 
   if (cBasis === 'unknown' || tBasis === 'unknown') {
+    if (compareNormalizedLabourClaims(c, t) === 'equivalent') {
+      return {
+        termId: 'price_boundary',
+        label: 'Price & Coverage Boundary',
+        critical: true,
+        state: 'AGREED',
+        customerPosition: cLabel,
+        technicianPosition: tLabel,
+        customerSource: c.price.amount.sourcePhrase,
+        technicianSource: t.price.amount.sourcePhrase,
+        reason: `Both parties expressed equivalent labour-boundary commitments for ₹${cAmt}.`,
+      };
+    }
     return {
       termId: 'price_boundary',
       label: 'Price & Coverage Boundary',

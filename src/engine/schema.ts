@@ -1,3 +1,5 @@
+import { AuditTrailEntry } from './revisionPass';
+
 export type Party = 'customer' | 'technician';
 
 export type ComparisonState = 'AGREED' | 'CONFLICT' | 'UNCONFIRMED' | 'AMBIGUOUS';
@@ -36,6 +38,8 @@ export interface PartyCommitments {
     priorApprovalRequired: ExtractedField<boolean | null>;
     unilateralExtraWork: ExtractedField<boolean | null>;
   };
+  revokedAmounts?: number[];
+  auditTrail?: AuditTrailEntry[];
 }
 
 export type TermId =
