@@ -1,10 +1,15 @@
 import {
+  hasIndicPriceContext,
   INDIC_AMBIGUOUS_PHRASES,
+  INDIC_EXCLUSION_TARGETS,
+  INDIC_INVASIVE_VERB_RE,
   INDIC_LABOUR_ONLY_RE,
   INDIC_NEGATION_RE,
   INDIC_PARTS_EXTRA_RE,
   INDIC_PARTS_INCLUDED_RE,
   INDIC_PRIOR_APPROVAL_RE,
+  INDIC_REPAIR_TARGETS,
+  INDIC_REPAIR_VERB_RE,
   INDIC_UNILATERAL_EXTRA_RE,
   normalizeIndicNumbers,
   normalizeIndicUnicode,
@@ -36,38 +41,37 @@ interface TargetRule {
 }
 
 const REPAIR_TARGETS: TargetRule[] = [
-  { tag: 'pipe_replacement', patterns: [/\b(?:leaking\s+)?pipes?\b/i, /\bpipeline\b/i, /పైపు/, /ಪೈಪ್/] }, // Kannada PENDING_NATIVE_REVIEW
-  { tag: 'gas_refill', patterns: [/\bgas\s+refill\b/i, /గ్యాస్\s+రీఫిల్/, /ಗ್ಯಾಸ್\s+ರೀಫಿಲ್/] }, // Kannada PENDING_NATIVE_REVIEW
-  { tag: 'motor_repair', patterns: [/\bmotor\b/i, /మోటార్/, /ಮೋಟಾರ್/] }, // Kannada PENDING_NATIVE_REVIEW
-  { tag: 'tap_replacement', patterns: [/\btaps?\b/i, /\bfaucet\b/i, /\bnal\b/i, /ట్యాప్/, /ಟ್ಯಾಪ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'pipe_replacement', patterns: [/\b(?:leaking\s+)?pipes?\b/i, /\bpipeline\b/i] },
+  { tag: 'tap_replacement', patterns: [/\btaps?\b/i, /\bfaucet\b/i, /\bnal\b/i] },
   { tag: 'valve_replacement', patterns: [/\bvalves?\b/i, /\bstopcock\b/i] },
   { tag: 'fittings_replacement', patterns: [/\b(?:other\s+)?fittings?\b/i, /\bjoints?\b/i, /\bconnectors?\b/i] },
   { tag: 'sink_repair', patterns: [/\bsink\b/i, /\bwashbasin\b/i] },
+  ...INDIC_REPAIR_TARGETS,
 ];
 
 const EXCLUSION_TARGETS: TargetRule[] = [
-  { tag: 'granite_cutting', patterns: [/\bgranite\b/i, /\bslab\b/i, /\bcountertop\b/i, /\bmarble\b/i, /గ్రానైట్/, /ಗ್ರಾನೈಟ್/] }, // Kannada PENDING_NATIVE_REVIEW
-  { tag: 'tile_damage', patterns: [/\btiles?\b/i, /\bwall\b/i, /టైల్స్/, /ಟೈಲ್ಸ್/] }, // Kannada PENDING_NATIVE_REVIEW
-  { tag: 'tap_replacement', patterns: [/\btaps?\b/i, /\bfaucet\b/i, /\bnal\b/i, /ట్యాప్/, /ಟ್ಯಾಪ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'granite_cutting', patterns: [/\bgranite\b/i, /\bslab\b/i, /\bcountertop\b/i, /\bmarble\b/i] },
+  { tag: 'tile_damage', patterns: [/\btiles?\b/i, /\bwall\b/i] },
+  { tag: 'tap_replacement', patterns: [/\btaps?\b/i, /\bfaucet\b/i, /\bnal\b/i] },
   { tag: 'valve_replacement', patterns: [/\bvalves?\b/i] },
-  { tag: 'pipe_replacement', patterns: [/\bpipes?\b/i, /\bpipeline\b/i, /పైపు/, /ಪೈಪ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'pipe_replacement', patterns: [/\bpipes?\b/i, /\bpipeline\b/i] },
   { tag: 'sink_repair', patterns: [/\bsink\b/i, /\bwashbasin\b/i] },
   { tag: 'other_fittings', patterns: [/\banything\s+else\b/i, /\bother\s+fittings?\b/i, /\bextra\s+work\b/i] },
-  { tag: 'general_cutting', patterns: [/\bcutting\b/i, /కట్/, /ಕಟ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'general_cutting', patterns: [/\bcutting\b/i] },
+  ...INDIC_EXCLUSION_TARGETS,
 ];
 
 const NEGATION_RE =
   /\b(?:don't|dont|do\s+not|doesn't|does\s+not|didn't|did\s+not|won't|will\s+not|cannot|can't|cant|shouldn't|should\s+not|mustn't|must\s+not|needn't|need\s+not|never|no\s+need|no|not|without|avoid|mat|nahi|nahin|mana)\b/i;
 const CONDITIONAL_RE =
   /\b(?:may|might|could|if\s+needed|if\s+necessary|only\s+if\s+necessary|if\s+possible|if\s+(?:it|the\s+\w+)\s+is\s+damaged|possibly|unless\s+i\s+ask|unless\s+it\s+cannot\s+be\s+repaired|agar\s+zaroorat|ho\s+sakta)\b/i;
-const REPAIR_VERB_RE =
-  /(?:\b(?:replace|fix|repair|change|install|refill|badal|theek|karna|karenge|kar\s+do|kavali|madtini)\b|కావాలి|మార్చాలి|చేయాలి|ಮಾಡ್ತೀನಿ|ಬದಲಾಯಿಸಿ)/i; // Kannada PENDING_NATIVE_REVIEW
+const REPAIR_VERB_RE = /\b(?:replace|fix|repair|change|install|badal|theek|karna|karenge|kar\s+do)\b/i;
 const INVASIVE_VERB_RE =
-  /(?:\b(?:cut(?:ting)?|break(?:ing)?|drill(?:ing)?|damag(?:e|ing)|remov(?:e|ing)|tod|kaat|katna)\b|కట్|పగలగొట్ట|ಕಟ್|ಒಡೆಯ)/i; // Kannada PENDING_NATIVE_REVIEW
+  /\b(?:cut(?:ting)?|break(?:ing)?|drill(?:ing)?|damag(?:e|ing)|remov(?:e|ing)|tod|kaat|katna)\b/i;
 const REVISION_MARKER_RE = /\b(?:actually|wait|sorry|i\s+mean|make\s+it|correction|instead)\b/i;
 
 const PRICE_CONTEXT_RE =
-  /(?:₹|rs\.?|inr|rupees|rupaye|\/-|\btotal\b|\blabour\b|\bmajdoori\b|\bkooli\b|\bkalipi\b|\bmotham\b|\bseri\b|\bbere\b|\bveru\b|\bparts\b|\bmatra\b|\bmatrame\b|\bcost\b|\bprice\b|\bestimate\b|\bmax(?:imum)?\b|\bunder\b|\bwithin\b|\baround\b|\babout\b|\bapprox\b|\blagbhag\b|\bcharge\b|\bbudget\b)/i;
+  /(?:₹|rs\.?|inr|rupees|rupaye|\/-|\btotal\b|\blabour\b|\bmajdoori\b|\bparts\b|\bcost\b|\bprice\b|\bestimate\b|\bmax(?:imum)?\b|\bunder\b|\bwithin\b|\baround\b|\babout\b|\bapprox\b|\blagbhag\b|\bcharge\b|\bbudget\b)/i;
 
 function splitClauses(text: string): string[] {
   return text
@@ -106,10 +110,7 @@ function normalizeSpokenNumbers(text: string): string {
     .replace(/\b(?:eight\s+hundred)\b/gi, '800');
 }
 
-function extractAmount(
-  clauses: string[],
-  allowBareRevisedAmount = false
-): {
+function extractAmount(clauses: string[]): {
   amount: ExtractedField<number | null>;
   isCap: ExtractedField<boolean>;
 } {
@@ -125,11 +126,7 @@ function extractAmount(
   for (const rawClause of clauses) {
     const clause = normalizeSpokenNumbers(rawClause);
     const hadSpokenNumber = clause !== rawClause;
-    const hasIndicPriceCue =
-      INDIC_PARTS_INCLUDED_RE.test(clause) ||
-      INDIC_PARTS_EXTRA_RE.test(clause) ||
-      INDIC_LABOUR_ONLY_RE.test(clause);
-    if (!PRICE_CONTEXT_RE.test(clause) && !hadSpokenNumber && !allowBareRevisedAmount && !hasIndicPriceCue) {
+    if (!PRICE_CONTEXT_RE.test(clause) && !hadSpokenNumber && !hasIndicPriceContext(clause)) {
       continue;
     }
     const cleaned = clause.replace(/\b\d+\s*(?:mm|cm|m|inch|inches|ft|kg|ml)\b/gi, '');
@@ -241,7 +238,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
     }
 
     // 2. Check non-negated invasive actions
-    if (!isNegated && INVASIVE_VERB_RE.test(clause)) {
+    if (!isNegated && (INVASIVE_VERB_RE.test(clause) || INDIC_INVASIVE_VERB_RE.test(clause))) {
       let matchedSpecific = false;
       for (const target of EXCLUSION_TARGETS) {
         if (target.patterns.some((p) => p.test(clause))) {
@@ -261,7 +258,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
     }
 
     // 3. Check repair items (must not be negated)
-    if (!isNegated && (REPAIR_VERB_RE.test(clause) || /leaking/i.test(clause))) {
+    if (!isNegated && (REPAIR_VERB_RE.test(clause) || INDIC_REPAIR_VERB_RE.test(clause) || /leaking/i.test(clause))) {
       for (const target of REPAIR_TARGETS) {
         if (target.patterns.some((p) => p.test(clause))) {
           if (target.tag === 'fittings_replacement' && isConditional) {
@@ -280,7 +277,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   }
 
   // Price & coverage extraction
-  const { amount, isCap } = extractAmount(clauses, revision.revokedAmounts.length > 0);
+  const { amount, isCap } = extractAmount(clauses);
 
   let basisValue: PriceBasis = 'unknown';
   let basisConfidence: ExtractedField<PriceBasis>['confidence'] = 'missing';

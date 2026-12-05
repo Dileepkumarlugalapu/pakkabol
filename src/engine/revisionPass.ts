@@ -98,7 +98,8 @@ export function runRevisionPass(rawTranscript: string): RevisionPassResult {
             reason: 'Superseded by self-correction within clause.',
           });
         }
-        return String(bFull);
+        const replacement = String(bFull).trim();
+        return /^(?:₹|rs\.?|inr)/i.test(replacement) ? replacement : `₹${replacement}`;
       }
     );
     if (!matchedInPass) break;

@@ -23,24 +23,31 @@ import {
   TermComparison,
   TermId,
 } from './engine/schema';
+import { VoiceDiagnostics } from './components/VoiceDiagnostics';
 import {
-  createVoiceSession,
   getSpeechCapabilities,
-  speakNeutralIntervention,
-  SpeechLanguage,
-  VoiceSessionController,
 } from './voice/speech';
+import {
+  BrowserSpeechAdapter,
+  RecordedAudioAdapter,
+  SpeechInputAdapter,
+  SupportedVoiceLang,
+} from './voice/SpeechInputAdapter';
+import { BrowserTTSAdapter } from './voice/SpeechOutputAdapter';
 
 export default function App() {
   const capabilities = useMemo(() => getSpeechCapabilities(), []);
 
-  const [lang, setLang] = useState<SpeechLanguage>('en-IN');
+  const [customerLang, setCustomerLang] = useState<SupportedVoiceLang>('en-IN');
+  const [technicianLang, setTechnicianLang] = useState<SupportedVoiceLang>('en-IN');
   const [customerTranscript, setCustomerTranscript] = useState('');
   const [technicianTranscript, setTechnicianTranscript] = useState('');
   const [interimText, setInterimText] = useState('');
   const [recordingParty, setRecordingParty] = useState<Party | 'resolution' | null>(null);
   const [speechError, setSpeechError] = useState<string | null>(null);
+  const [lowConfidencePrompt, setLowConfidencePrompt] = useState<string | null>(null);
   const [isDemoSampleMode, setIsDemoSampleMode] = useState(false);
+  const [isRecordedAudioMode, setIsRecordedAudioMode] = useState(false);
 
   const [resolutions, setResolutions] = useState<Partial<Record<TermId, ResolutionRecord>>>({});
   const [resolutionDraft, setResolutionDraft] = useState('');
@@ -53,7 +60,11 @@ export default function App() {
   const [activeConsentPrompt, setActiveConsentPrompt] = useState<ConsentPrompt | null>(null);
   const [consentError, setConsentError] = useState<string | null>(null);
 
-  const voiceRef = useRef<VoiceSessionController | null>(null);
+  const voiceRef = useRef<SpeechInputAdapter | null>(null);
+  const ttsRef = useRef<BrowserTTSAdapter | null>(null);
+  if (!ttsRef.current && typeof window !== 'undefined') {
+    ttsRef.current = new BrowserTTSAdapter();
+  }
 
   const customerCommitments = useMemo(
     () => extractCommitments('customer', customerTranscript),
@@ -119,9 +130,10 @@ export default function App() {
     invalidateConfirmations();
   }
 
-  function updateTechnicianTranscript(next: string, fromDemo = false) {
+  function updateTechnicianTranscript(next: string, fromDemo = false, fromRecorded = false) {
     setTechnicianTranscript(next);
     if (!fromDemo) setIsDemoSampleMode(false);
+    if (!fromRecorded) setIsRecordedAudioMode(false);
     invalidateConfirmations();
   }
 
@@ -136,6 +148,7 @@ export default function App() {
 
   function startVoiceFor(target: Party | 'resolution') {
     setSpeechError(null);
+    setLowConfidencePrompt(null);
     if (recordingParty !== null) {
       stopActiveVoice();
       if (recordingParty === target) return;
@@ -148,48 +161,71 @@ export default function App() {
           ? technicianTranscript
           : resolutionDraft;
 
-    const session = createVoiceSession({
-      lang,
-      onTranscript: (finalChunk, interim) => {
-        setInterimText(interim);
-        const combined = [baseText.trim(), finalChunk].filter(Boolean).join(' ');
-        if (target === 'customer') {
-          updateCustomerTranscript(combined);
-        } else if (target === 'technician') {
-          updateTechnicianTranscript(combined);
-        } else {
-          setResolutionDraft(combined);
-        }
-      },
-      onError: (msg) => {
-        setSpeechError(msg);
-        setRecordingParty(null);
-        setInterimText('');
-      },
-      onEnd: () => {
-        setRecordingParty(null);
-        setInterimText('');
-      },
-    });
-
-    if (!session) {
-      setSpeechError(capabilities.browserHint);
-      return;
-    }
+    const pinnedLang = target === 'technician' ? technicianLang : customerLang;
+    const adapter = new BrowserSpeechAdapter(pinnedLang);
 
     try {
-      voiceRef.current = session;
+      voiceRef.current = adapter;
       setRecordingParty(target);
-      session.start();
+      adapter.start(
+        (result) => {
+          if (result.lowConfidencePrompt) {
+            setLowConfidencePrompt(result.lowConfidencePrompt);
+            return;
+          }
+          if (!result.transcript) return;
+          setLowConfidencePrompt(null);
+          const combined = [baseText.trim(), result.transcript].filter(Boolean).join(' ');
+          if (target === 'customer') {
+            updateCustomerTranscript(combined);
+          } else if (target === 'technician') {
+            updateTechnicianTranscript(combined);
+          } else {
+            setResolutionDraft(combined);
+          }
+        },
+        (msg) => {
+          setSpeechError(msg);
+          setRecordingParty(null);
+          setInterimText('');
+        },
+        () => {
+          setRecordingParty(null);
+          setInterimText('');
+        }
+      );
     } catch {
       setSpeechError('Could not start microphone capture. Check browser permissions.');
       setRecordingParty(null);
     }
   }
 
+  function runRecordedTechnicianAudio() {
+    stopActiveVoice();
+    setSpeechError(null);
+    setLowConfidencePrompt(null);
+    setTechnicianLang('kn-IN');
+    const adapter = new RecordedAudioAdapter({
+      audioUrl: null,
+      verifiedTranscript:
+        'ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ಒಂದು ಸಾವಿರದ ಐನೂರು ಲೇಬರ್ ಮಾತ್ರ, ಪಾರ್ಟ್ಸ್ ಬೇರೆ.',
+      lang: 'kn-IN',
+      speaker: 'technician',
+    });
+    adapter.start(
+      (result) => {
+        setIsRecordedAudioMode(true);
+        updateTechnicianTranscript(result.transcript, false, true);
+      },
+      (msg) => setSpeechError(msg),
+      () => {}
+    );
+  }
+
   function loadFrozenDemoSample() {
     stopActiveVoice();
     setSpeechError(null);
+    setLowConfidencePrompt(null);
     setCustomerTranscript(FROZEN_KITCHEN_PIPE_DEMO.customerTranscript);
     setTechnicianTranscript(FROZEN_KITCHEN_PIPE_DEMO.technicianTranscript);
     setResolutions({});
@@ -197,12 +233,14 @@ export default function App() {
     setResCustomerAck(false);
     setResTechAck(false);
     setIsDemoSampleMode(true);
+    setIsRecordedAudioMode(false);
     invalidateConfirmations();
   }
 
   function resetAll() {
     stopActiveVoice();
     setSpeechError(null);
+    setLowConfidencePrompt(null);
     setCustomerTranscript('');
     setTechnicianTranscript('');
     setResolutions({});
@@ -210,6 +248,7 @@ export default function App() {
     setResCustomerAck(false);
     setResTechAck(false);
     setIsDemoSampleMode(false);
+    setIsRecordedAudioMode(false);
     invalidateConfirmations();
   }
 
@@ -338,16 +377,11 @@ export default function App() {
           {isDemoSampleMode && (
             <span className="pill pill-demo">Demo Sample (Scripted — Not Live Mic)</span>
           )}
-          <select
-            aria-label="Speech language"
-            className="btn"
-            value={lang}
-            onChange={(e) => setLang(e.target.value as SpeechLanguage)}
-          >
-            <option value="en-IN">English (India · en-IN)</option>
-            <option value="hi-IN">Hindi / Hinglish (hi-IN)</option>
-            <option value="en-US">English (US · en-US)</option>
-          </select>
+          {isRecordedAudioMode && (
+            <span className="pill pill-demo" data-testid="recorded-audio-badge">
+              Recorded technician audio · live extraction and verification
+            </span>
+          )}
           <button type="button" className="btn" onClick={loadFrozenDemoSample}>
             Load Demo Sample
           </button>
@@ -364,6 +398,12 @@ export default function App() {
       {speechError && (
         <div className="banner banner-error" role="alert">
           {speechError}
+        </div>
+      )}
+
+      {lowConfidencePrompt && (
+        <div className="banner banner-warn" role="alert">
+          {lowConfidencePrompt}
         </div>
       )}
 
@@ -399,14 +439,28 @@ export default function App() {
         <div className="card card-customer">
           <div className="party-header">
             <h2>1. Customer Speaks</h2>
-            <button
-              type="button"
-              className={`btn ${recordingParty === 'customer' ? 'btn-record' : 'btn-customer'}`}
-              onClick={() => startVoiceFor('customer')}
-              disabled={!capabilities.recognitionSupported && recordingParty !== 'customer'}
-            >
-              {recordingParty === 'customer' ? 'Stop Recording' : 'Speak (Customer)'}
-            </button>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <select
+                aria-label="Customer speech language"
+                className="btn"
+                value={customerLang}
+                onChange={(e) => setCustomerLang(e.target.value as SupportedVoiceLang)}
+              >
+                <option value="en-IN">en-IN</option>
+                <option value="te-IN">te-IN (Telugu)</option>
+                <option value="kn-IN">kn-IN (Kannada)</option>
+                <option value="hi-IN">hi-IN (Hindi)</option>
+                <option value="en-US">en-US</option>
+              </select>
+              <button
+                type="button"
+                className={`btn ${recordingParty === 'customer' ? 'btn-record' : 'btn-customer'}`}
+                onClick={() => startVoiceFor('customer')}
+                disabled={!capabilities.recognitionSupported && recordingParty !== 'customer'}
+              >
+                {recordingParty === 'customer' ? 'Stop Recording' : 'Speak (Customer)'}
+              </button>
+            </div>
           </div>
           <textarea
             aria-label="Customer transcript"
@@ -437,14 +491,35 @@ export default function App() {
         <div className="card card-tech">
           <div className="party-header">
             <h2>2. Technician Speaks</h2>
-            <button
-              type="button"
-              className={`btn ${recordingParty === 'technician' ? 'btn-record' : 'btn-tech'}`}
-              onClick={() => startVoiceFor('technician')}
-              disabled={!capabilities.recognitionSupported && recordingParty !== 'technician'}
-            >
-              {recordingParty === 'technician' ? 'Stop Recording' : 'Speak (Technician)'}
-            </button>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <select
+                aria-label="Technician speech language"
+                className="btn"
+                value={technicianLang}
+                onChange={(e) => setTechnicianLang(e.target.value as SupportedVoiceLang)}
+              >
+                <option value="en-IN">en-IN</option>
+                <option value="kn-IN">kn-IN (Kannada)</option>
+                <option value="te-IN">te-IN (Telugu)</option>
+                <option value="hi-IN">hi-IN (Hindi)</option>
+                <option value="en-US">en-US</option>
+              </select>
+              <button
+                type="button"
+                className={`btn ${recordingParty === 'technician' ? 'btn-record' : 'btn-tech'}`}
+                onClick={() => startVoiceFor('technician')}
+                disabled={!capabilities.recognitionSupported && recordingParty !== 'technician'}
+              >
+                {recordingParty === 'technician' ? 'Stop Recording' : 'Speak (Technician)'}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={runRecordedTechnicianAudio}
+              >
+                Recorded Technician (Solo)
+              </button>
+            </div>
           </div>
           <textarea
             aria-label="Technician transcript"
@@ -531,7 +606,7 @@ export default function App() {
                   type="button"
                   className="btn"
                   disabled={!capabilities.synthesisSupported}
-                  onClick={() => speakNeutralIntervention(activeIntervention.question, lang)}
+                  onClick={() => ttsRef.current?.speak(activeIntervention.question, customerLang)}
                 >
                   Speak Question
                 </button>
@@ -710,6 +785,8 @@ export default function App() {
           </section>
         </>
       )}
+
+      <VoiceDiagnostics />
       </main>
     </div>
   );

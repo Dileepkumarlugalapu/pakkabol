@@ -127,3 +127,35 @@ export const INDIC_UNILATERAL_EXTRA_RE =
 
 export const INDIC_NEGATION_RE =
   /(?:వద్దు|చేయవద్దు|పగలగొట్టవద్దు|లేదు|కాదు|\b(?:vaddu|cheyavaddu|ledu|kaadu)\b|ಬೇಡ|ಒಡೆಯಬೇಡಿ|ಇಲ್ಲ|ಅಲ್ಲ|\b(?:beda|odeyabedi|illa|alla)\b)/i; // Kannada entries PENDING_NATIVE_REVIEW
+
+export const INDIC_REPAIR_VERB_RE =
+  /(?:\b(?:refill|kavali|madtini)\b|కావాలి|మార్చాలి|చేయాలి|ಮಾಡ್ತೀನಿ|ಬದಲಾಯಿಸಿ)/i; // Kannada PENDING_NATIVE_REVIEW
+
+export const INDIC_INVASIVE_VERB_RE = /(?:కట్|పగలగొట్ట|ಕಟ್|ಒಡೆಯ)/i; // Kannada PENDING_NATIVE_REVIEW
+
+export const INDIC_REPAIR_TARGETS: Array<{ tag: string; patterns: RegExp[] }> = [
+  { tag: 'pipe_replacement', patterns: [/పైపు/, /ಪೈಪ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'gas_refill', patterns: [/\bgas\s+refill\b/i, /గ్యాస్\s+రీఫిల్/, /ಗ್ಯಾಸ್\s+ರೀಫಿಲ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'motor_repair', patterns: [/\bmotor\b/i, /మోటార్/, /ಮೋಟಾರ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'tap_replacement', patterns: [/ట్యాప్/, /ಟ್ಯಾಪ್/] }, // Kannada PENDING_NATIVE_REVIEW
+];
+
+export const INDIC_EXCLUSION_TARGETS: Array<{ tag: string; patterns: RegExp[] }> = [
+  { tag: 'granite_cutting', patterns: [/గ్రానైట్/, /ಗ್ರಾನೈಟ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'tile_damage', patterns: [/టైల్స్/, /ಟೈಲ್ಸ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'tap_replacement', patterns: [/ట్యాప్/, /ಟ್ಯಾಪ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'pipe_replacement', patterns: [/పైపు/, /ಪೈಪ್/] }, // Kannada PENDING_NATIVE_REVIEW
+  { tag: 'general_cutting', patterns: [/కట్/, /ಕಟ್/] }, // Kannada PENDING_NATIVE_REVIEW
+];
+
+export const INDIC_PRICE_CONTEXT_RE =
+  /(?:\bkooli\b|\bkalipi\b|\bmotham\b|\bseri\b|\bbere\b|\bveru\b|\bmatra\b|\bmatrame\b)/i;
+
+export function hasIndicPriceContext(clause: string): boolean {
+  return (
+    INDIC_PRICE_CONTEXT_RE.test(clause) ||
+    INDIC_PARTS_INCLUDED_RE.test(clause) ||
+    INDIC_PARTS_EXTRA_RE.test(clause) ||
+    INDIC_LABOUR_ONLY_RE.test(clause)
+  );
+}
