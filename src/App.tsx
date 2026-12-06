@@ -47,7 +47,14 @@ import {
   SpeechInputAdapter,
   SupportedVoiceLang,
 } from './voice/SpeechInputAdapter';
-import { BrowserTTSAdapter } from './voice/SpeechOutputAdapter';
+import { BrowserTTSAdapter, BundledAudioAdapter } from './voice/SpeechOutputAdapter';
+import {
+  DEFAULT_BUNDLED_TTS_CLIPS,
+  STAGE_CONFLICT_BACKUP,
+  STAGE_LIVENESS_1600_BACKUP,
+  STAGE_RESOLUTION_2300_TEXT,
+  StageBackupScenario,
+} from './voice/stageBackups';
 
 export default function App() {
   const capabilities = useMemo(() => getSpeechCapabilities(), []);
@@ -85,7 +92,10 @@ export default function App() {
   const voiceRef = useRef<SpeechInputAdapter | null>(null);
   const ttsRef = useRef<BrowserTTSAdapter | null>(null);
   if (!ttsRef.current && typeof window !== 'undefined') {
-    ttsRef.current = new BrowserTTSAdapter();
+    ttsRef.current = new BrowserTTSAdapter(
+      undefined,
+      new BundledAudioAdapter(DEFAULT_BUNDLED_TTS_CLIPS)
+    );
   }
 
   const customerCommitments = useMemo(
@@ -490,6 +500,27 @@ export default function App() {
     }
   }
 
+  function loadStageBackup(scenario: StageBackupScenario) {
+    stopActiveVoice();
+    setSpeechError(null);
+    setLowConfidencePrompt(null);
+    setTtsFallbackNotice(null);
+    setPendingRecovery(null);
+    setCustomerLang(scenario.customerLang);
+    setTechnicianLang(scenario.technicianLang);
+    setCustomerTranscript(scenario.customerTranscript);
+    setTechnicianTranscript(scenario.technicianTranscript);
+    setResolutions({});
+    setResolutionDraft('');
+    setResCustomerAck(false);
+    setResTechAck(false);
+    setIsDemoSampleMode(true);
+    setIsRecordedAudioMode(false);
+    setRecordedAudioUrl(null);
+    setIsSynthesisedClip(false);
+    invalidateConfirmations();
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -607,6 +638,28 @@ export default function App() {
           {lowConfidencePrompt}
         </div>
       )}
+
+      <div
+        className="card"
+        style={{ padding: '10px 14px', marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
+        aria-label="Stage backup controls"
+      >
+        <strong style={{ fontSize: '0.86rem' }}>Stage Backup (Zero-Wi-Fi Safe):</strong>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => loadStageBackup(STAGE_CONFLICT_BACKUP)}
+        >
+          {STAGE_CONFLICT_BACKUP.label}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => loadStageBackup(STAGE_LIVENESS_1600_BACKUP)}
+        >
+          {STAGE_LIVENESS_1600_BACKUP.label}
+        </button>
+      </div>
 
       <nav aria-label="Agreement workflow steps" className="stepper">
         <div className={`step-pill ${hasCustomer ? 'step-done' : 'step-active'}`}>
@@ -892,6 +945,16 @@ export default function App() {
                   {recordingParty === 'resolution'
                     ? 'Stop Recording Resolution'
                     : 'Speak Resolution'}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setResolutionDraft(STAGE_RESOLUTION_2300_TEXT);
+                    setResolutionError(null);
+                  }}
+                >
+                  Backup: Fill ₹2,300 Resolution
                 </button>
               </div>
               <textarea

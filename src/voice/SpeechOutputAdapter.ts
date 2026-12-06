@@ -101,23 +101,45 @@ function defaultVoiceCatalog(): VoiceCatalog | null {
   };
 }
 
+export type ClipSizeVerifier = (url: string) => Promise<number | null>;
+
+async function defaultClipSizeVerifier(url: string): Promise<number | null> {
+  if (typeof fetch === 'undefined') return null;
+  try {
+    const resp = await fetch(url);
+    if (!resp.ok) return null;
+    const buf = await resp.arrayBuffer();
+    return buf.byteLength;
+  } catch {
+    return null;
+  }
+}
+
 export class BundledAudioAdapter implements SpeechOutputAdapter {
   private readonly bundledAudioMap: Partial<Record<SupportedVoiceLang, string>>;
+  private readonly verifyClipSize: ClipSizeVerifier;
   private activeAudio: HTMLAudioElement | null = null;
 
-  constructor(bundledAudioMap: Partial<Record<SupportedVoiceLang, string>> = {}) {
+  constructor(
+    bundledAudioMap: Partial<Record<SupportedVoiceLang, string>> = {},
+    verifyClipSize: ClipSizeVerifier = defaultClipSizeVerifier
+  ) {
     this.bundledAudioMap = bundledAudioMap;
+    this.verifyClipSize = verifyClipSize;
   }
 
   async speak(text: string, lang: SupportedVoiceLang): Promise<SpeechSpeakResult> {
     const url = this.bundledAudioMap[lang];
     if (url && typeof Audio !== 'undefined') {
-      try {
-        this.activeAudio = new Audio(url);
-        await this.activeAudio.play();
-        return { usedFallback: true, voiceUnavailable: false, spokenText: text };
-      } catch {
-        // Playback failed — surface visible screen fallback
+      const size = await this.verifyClipSize(url);
+      if (size !== null && size >= 1024) {
+        try {
+          this.activeAudio = new Audio(url);
+          await this.activeAudio.play();
+          return { usedFallback: true, voiceUnavailable: false, spokenText: text };
+        } catch {
+          // Playback failed — surface visible screen fallback
+        }
       }
     }
     return { usedFallback: true, voiceUnavailable: true, spokenText: text };
