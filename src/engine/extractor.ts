@@ -96,18 +96,57 @@ export function findAmbiguousPhrase(text: string): string | null {
   return null;
 }
 
+const EN_ONES: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+};
+
+const EN_TEENS_HUNDREDS: Record<string, number> = {
+  eleven: 1100,
+  twelve: 1200,
+  thirteen: 1300,
+  fourteen: 1400,
+  fifteen: 1500,
+  sixteen: 1600,
+  seventeen: 1700,
+  eighteen: 1800,
+  nineteen: 1900,
+};
+
 function normalizeSpokenNumbers(text: string): string {
-  const indicNormalized = normalizeIndicNumbers(text);
-  return indicNormalized
-    .replace(/\b(?:one\s+thousand\s+five\s+hundred|fifteen\s+hundred)\b/gi, '1500')
-    .replace(/\b(?:one\s+thousand\s+eight\s+hundred|eighteen\s+hundred)\b/gi, '1800')
-    .replace(/\b(?:two\s+thousand\s+five\s+hundred|twenty[\s-]five\s+hundred)\b/gi, '2500')
-    .replace(/\b(?:twelve\s+hundred|one\s+thousand\s+two\s+hundred)\b/gi, '1200')
-    .replace(/\b(?:one\s+thousand)\b/gi, '1000')
-    .replace(/\b(?:two\s+thousand)\b/gi, '2000')
-    .replace(/\b(?:three\s+thousand)\b/gi, '3000')
-    .replace(/\b(?:five\s+hundred)\b/gi, '500')
-    .replace(/\b(?:eight\s+hundred)\b/gi, '800');
+  let out = normalizeIndicNumbers(text);
+  // 1. Compositional "<one..nine> thousand <one..nine> hundred" (1,100 - 9,900)
+  out = out.replace(
+    /\b(one|two|three|four|five|six|seven|eight|nine)\s+thousand(?:\s+and)?\s+(one|two|three|four|five|six|seven|eight|nine)\s+hundred\b/gi,
+    (_m, t: string, h: string) =>
+      String(EN_ONES[t.toLowerCase()] * 1000 + EN_ONES[h.toLowerCase()] * 100)
+  );
+  // 2. Twenty-one..twenty-nine hundred & eleven..nineteen hundred
+  out = out.replace(
+    /\btwenty[\s-](one|two|three|four|five|six|seven|eight|nine)\s+hundred\b/gi,
+    (_m, h: string) => String(2000 + EN_ONES[h.toLowerCase()] * 100)
+  );
+  out = out.replace(
+    /\b(eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\s+hundred\b/gi,
+    (_m, teen: string) => String(EN_TEENS_HUNDREDS[teen.toLowerCase()])
+  );
+  // 3. Standalone "<one..nine> thousand" and "<one..nine> hundred"
+  out = out.replace(
+    /\b(one|two|three|four|five|six|seven|eight|nine)\s+thousand\b/gi,
+    (_m, t: string) => String(EN_ONES[t.toLowerCase()] * 1000)
+  );
+  out = out.replace(
+    /\b(one|two|three|four|five|six|seven|eight|nine)\s+hundred\b/gi,
+    (_m, h: string) => String(EN_ONES[h.toLowerCase()] * 100)
+  );
+  return out;
 }
 
 function extractAmount(clauses: string[]): {
@@ -151,7 +190,7 @@ function extractAmount(clauses: string[]): {
         const isVague =
           /\b(?:around|about|approx|approximately|roughly|lagbhag|estimate|may\s+cost|might\s+cost|could\s+cost|if\s+the\b)\b/i.test(
             clause
-          );
+          ) || CONDITIONAL_RE.test(clause);
         const isCap =
           /\b(?:max|maximum|under|within|at\s+most|not\s+(?:more\s+than|exceed)|should\s+not\s+exceed|se\s+zyada\s+nahi|se\s+kam)\b/i.test(
             clause
@@ -496,6 +535,16 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   } else if (ambiguousHit && amount.value === null) {
     amount.confidence = 'ambiguous';
     amount.sourcePhrase = ambiguousHit;
+  }
+
+  const hasContradictoryLabour =
+    /\b(?:extra|additional)\s+labour\s+(?:charged\s+)?separately\b|\blabour\s+(?:charged\s+)?separately\b/i.test(
+      trimmed
+    ) &&
+    (/\bincluding\s+labour\b|\blabour\s+included\b/i.test(trimmed) || basisValue === 'total');
+  if (hasContradictoryLabour) {
+    basisValue = 'unknown';
+    basisConfidence = 'ambiguous';
   }
 
   return {

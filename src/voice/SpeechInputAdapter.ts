@@ -1,3 +1,4 @@
+import { normalizeIndicNumbers } from '../engine/indicParser';
 import { Party } from '../engine/schema';
 import { mapSpeechError, SpeechLanguage } from './speech';
 
@@ -46,7 +47,8 @@ export function evaluateUtteranceConfidence(
   effectivePolicy: ConfidencePolicy;
 } {
   const effectivePolicy = resolveEffectiveConfidencePolicy(confidence, configuredPolicy);
-  const numMatch = transcript.match(/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{3})+|\d{3,6})/i);
+  const normalized = normalizeIndicNumbers(transcript);
+  const numMatch = normalized.match(/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{3})+|\d{3,6})/i);
   if (!numMatch) {
     return {
       amount: null,
@@ -124,6 +126,7 @@ export class BrowserSpeechAdapter implements SpeechInputAdapter {
   private readonly lang: SupportedVoiceLang;
   private readonly factory: SpeechRecognitionFactory;
   private readonly confidencePolicy: ConfidencePolicy;
+  private stopped = false;
 
   constructor(
     lang: SupportedVoiceLang,
@@ -141,6 +144,7 @@ export class BrowserSpeechAdapter implements SpeechInputAdapter {
     onError: (msg: string) => void,
     onEnd?: () => void
   ): void {
+    this.stopped = false;
     const rec = this.factory();
     if (!rec) {
       onError('Browser speech recognition is unavailable in this browser.');
@@ -154,6 +158,7 @@ export class BrowserSpeechAdapter implements SpeechInputAdapter {
     let accumulated = '';
     const rawConfidences: Array<number | null> = [];
     rec.onresult = (event) => {
+      if (this.stopped) return;
       let latestConfidence: number | null = null;
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
@@ -192,10 +197,12 @@ export class BrowserSpeechAdapter implements SpeechInputAdapter {
     };
 
     rec.onerror = (ev) => {
+      if (this.stopped) return;
       onError(mapSpeechError(ev.error));
     };
 
     rec.onend = () => {
+      if (this.stopped) return;
       onEnd?.();
     };
 
@@ -203,7 +210,13 @@ export class BrowserSpeechAdapter implements SpeechInputAdapter {
   }
 
   stop(): void {
-    this.recognition?.stop();
+    this.stopped = true;
+    if (this.recognition) {
+      this.recognition.onresult = null;
+      this.recognition.onerror = null;
+      this.recognition.onend = null;
+      this.recognition.stop();
+    }
   }
 }
 

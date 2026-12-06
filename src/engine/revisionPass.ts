@@ -35,9 +35,9 @@ const REVOKED_PAIR_RE = new RegExp(
   'gi'
 );
 
-// Only treat as dangling correction if the correction marker is at the end (not followed by nouns like "no extra labour")
+// Only treat as dangling correction if the correction marker is at the end (or followed by a retraction phrase like "that was wrong")
 const DANGLING_CORRECTION_RE = new RegExp(
-  `(${AMOUNT_TOKEN})((?:(?!\\b\\d{3,6}\\b)[^.!?;]){0,25}?\\b${CORRECTION_MARKERS}\\b[.,…\\s—-]*)$`,
+  `(${AMOUNT_TOKEN})((?:(?!\\b\\d{3,6}\\b)[^.!?;]){0,25}?\\b${CORRECTION_MARKERS}\\b(?:[.,…\\s—-]*|[,:\\s—-]+(?:that\\s+was\\s+wrong|cancel\\s+that|ignore\\s+that|never\\s+mind|galat\\s+tha|thappu|tappu)[.,…\\s—-]*))$`,
   'i'
 );
 

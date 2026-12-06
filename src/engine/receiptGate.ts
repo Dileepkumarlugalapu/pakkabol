@@ -97,6 +97,11 @@ export function isResolutionValidForComparison(
       if (extracted.price.amount.value === null || extracted.price.amount.confidence !== 'explicit') {
         return false;
       }
+      // resolvedByTranscript must independently ground the same numeric amount (no fabricated transcripts)
+      const transcriptExtracted = extractCommitments('customer', transcript);
+      if (transcriptExtracted.price.amount.value !== extracted.price.amount.value) {
+        return false;
+      }
       // Cross-check against parts_coverage resolution if present
       const partsRes = allResolutions?.parts_coverage;
       if (partsRes && extracted.price.partsIncluded.value !== null) {
@@ -204,6 +209,36 @@ export function evaluateReceiptGate(params: {
     } else if (comp.state !== 'AGREED') {
       ambiguousTerms.push(comp.termId);
       reasons.push(`${comp.label}: Unrecognized state.`);
+    }
+  }
+
+  // Cross-check resolved/agreed parts_coverage against resolved/agreed price_boundary
+  const priceComp = comparisons.find((c) => c.termId === 'price_boundary');
+  const partsComp = comparisons.find((c) => c.termId === 'parts_coverage');
+  if (priceComp && partsComp) {
+    const priceRes = resolutions.price_boundary;
+    const partsRes = resolutions.parts_coverage;
+    const priceText =
+      priceRes && isResolutionValidForComparison(priceComp, priceRes, resolutions)
+        ? priceRes.resolvedSummary
+        : priceComp.state === 'AGREED'
+          ? `${priceComp.customerSource ?? ''} ${priceComp.technicianSource ?? ''}`
+          : '';
+    const partsText =
+      partsRes && isResolutionValidForComparison(partsComp, partsRes, resolutions)
+        ? partsRes.resolvedSummary
+        : partsComp.state === 'AGREED'
+          ? `${partsComp.customerSource ?? ''} ${partsComp.technicianSource ?? ''}`
+          : '';
+    if (priceText.trim() && partsText.trim()) {
+      const pExtracted = extractCommitments('customer', priceText).price.partsIncluded.value;
+      const cExtracted = extractCommitments('customer', partsText).price.partsIncluded.value;
+      if (pExtracted !== null && cExtracted !== null && pExtracted !== cExtracted) {
+        blockingTerms.push('parts_coverage');
+        reasons.push(
+          'Parts Inclusion contradicts the agreed Price & Coverage Boundary.'
+        );
+      }
     }
   }
 

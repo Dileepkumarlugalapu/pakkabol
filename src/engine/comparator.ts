@@ -201,7 +201,12 @@ function comparePriceBoundary(c: PartyCommitments, t: PartyCommitments): TermCom
   const cLabel = cAmt !== null ? `₹${cAmt}${c.price.isCap.value ? ' max' : ''} (${cBasis})` : 'Not specified';
   const tLabel = tAmt !== null ? `₹${tAmt}${t.price.isCap.value ? ' max' : ''} (${tBasis})` : 'Not specified';
 
-  if (c.price.amount.confidence === 'ambiguous' || t.price.amount.confidence === 'ambiguous') {
+  if (
+    c.price.amount.confidence === 'ambiguous' ||
+    t.price.amount.confidence === 'ambiguous' ||
+    c.price.basis.confidence === 'ambiguous' ||
+    t.price.basis.confidence === 'ambiguous'
+  ) {
     return {
       termId: 'price_boundary',
       label: 'Price & Coverage Boundary',
@@ -307,6 +312,20 @@ function comparePriceBoundary(c: PartyCommitments, t: PartyCommitments): TermCom
     };
   }
 
+  if (c.price.isCap.value !== t.price.isCap.value) {
+    return {
+      termId: 'price_boundary',
+      label: 'Price & Coverage Boundary',
+      critical: true,
+      state: 'CONFLICT',
+      customerPosition: cLabel,
+      technicianPosition: tLabel,
+      customerSource: c.price.isCap.sourcePhrase ?? c.price.amount.sourcePhrase,
+      technicianSource: t.price.isCap.sourcePhrase ?? t.price.amount.sourcePhrase,
+      reason: `One party stated a maximum cap while the other stated a fixed total for ₹${cAmt}.`,
+    };
+  }
+
   return {
     termId: 'price_boundary',
     label: 'Price & Coverage Boundary',
@@ -339,6 +358,21 @@ function comparePartsCoverage(c: PartyCommitments, t: PartyCommitments): TermCom
         customerSource: c.price.partsIncluded.sourcePhrase,
         technicianSource: t.price.partsIncluded.sourcePhrase,
         reason: 'Customer and technician disagree on whether parts are included in the quoted price.',
+      };
+    }
+    const cEst = c.price.partsEstimate?.value ?? null;
+    const tEst = t.price.partsEstimate?.value ?? null;
+    if (cEst !== null && tEst !== null && cEst !== tEst) {
+      return {
+        termId: 'parts_coverage',
+        label: 'Parts Inclusion',
+        critical: true,
+        state: 'CONFLICT',
+        customerPosition: `${fmt(cParts)} (est. ₹${cEst})`,
+        technicianPosition: `${fmt(tParts)} (est. ₹${tEst})`,
+        customerSource: c.price.partsEstimate?.sourcePhrase ?? c.price.partsIncluded.sourcePhrase,
+        technicianSource: t.price.partsEstimate?.sourcePhrase ?? t.price.partsIncluded.sourcePhrase,
+        reason: `Parts estimates differ: customer ₹${cEst}, technician ₹${tEst}.`,
       };
     }
     return {

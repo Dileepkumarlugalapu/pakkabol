@@ -18,6 +18,10 @@ export function extractNormalizedLabourClaim(
   const raw = commitments.rawTranscript.toLowerCase();
   const amt = commitments.price.amount.value;
 
+  const explicitlyExtraLabourSeparately =
+    /\b(?:extra|additional)\s+labour\s+(?:charged\s+)?separately\b|\blabour\s+(?:charged\s+)?separately\b/i.test(
+      raw
+    );
   const explicitlyNoExtraLabour =
     /\bno\s+(?:additional|extra)\s+labour(?:\s+charge)?\b|\bwon't\s+charge\s+labour\s+again\b/i.test(
       raw
@@ -25,6 +29,15 @@ export function extractNormalizedLabourClaim(
   const explicitlyIncludesLabour =
     /\bincluding\s+labour\b|\blabour\s+included\b/i.test(raw);
   const isLabourOnly = commitments.price.basis.value === 'labour_only';
+
+  // Self-contradictory labour statement (e.g. "including labour" AND "extra labour charged separately")
+  if (explicitlyExtraLabourSeparately && (explicitlyIncludesLabour || explicitlyNoExtraLabour || commitments.price.basis.value === 'total')) {
+    return {
+      labourAmount: amt,
+      labourIncludedInBoundary: null,
+      additionalLabourChargeAllowed: true,
+    };
+  }
 
   if (amt !== null && (explicitlyIncludesLabour || explicitlyNoExtraLabour)) {
     return {

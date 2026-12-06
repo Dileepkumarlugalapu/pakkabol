@@ -67,6 +67,10 @@ export default function App() {
   const [recordingParty, setRecordingParty] = useState<Party | 'resolution' | null>(null);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [lowConfidencePrompt, setLowConfidencePrompt] = useState<string | null>(null);
+  const [pendingReadbackConsent, setPendingReadbackConsent] = useState<{
+    amount: number;
+    prompt: string;
+  } | null>(null);
   const [confidencePolicy] = useState<ConfidencePolicy>('readback_only');
   const [ttsFallbackNotice, setTtsFallbackNotice] = useState<string | null>(null);
   const [isDemoSampleMode, setIsDemoSampleMode] = useState(false);
@@ -90,6 +94,12 @@ export default function App() {
   const [consentError, setConsentError] = useState<string | null>(null);
 
   const voiceRef = useRef<SpeechInputAdapter | null>(null);
+  const customerTranscriptRef = useRef(customerTranscript);
+  const technicianTranscriptRef = useRef(technicianTranscript);
+  const resolutionDraftRef = useRef(resolutionDraft);
+  customerTranscriptRef.current = customerTranscript;
+  technicianTranscriptRef.current = technicianTranscript;
+  resolutionDraftRef.current = resolutionDraft;
   const ttsRef = useRef<BrowserTTSAdapter | null>(null);
   if (!ttsRef.current && typeof window !== 'undefined') {
     ttsRef.current = new BrowserTTSAdapter(
@@ -186,13 +196,6 @@ export default function App() {
       if (recordingParty === target) return;
     }
 
-    const baseText =
-      target === 'customer'
-        ? customerTranscript
-        : target === 'technician'
-          ? technicianTranscript
-          : resolutionDraft;
-
     const pinnedLang = target === 'technician' ? technicianLang : customerLang;
     const adapter = new BrowserSpeechAdapter(pinnedLang, undefined, confidencePolicy);
 
@@ -207,8 +210,22 @@ export default function App() {
           } else {
             setLowConfidencePrompt(null);
           }
+          if (result.requiresReadbackConsent && result.lowConfidenceAmount !== null) {
+            setPendingReadbackConsent({
+              amount: result.lowConfidenceAmount,
+              prompt: result.lowConfidencePrompt ?? '',
+            });
+          } else if (result.transcript) {
+            setPendingReadbackConsent(null);
+          }
           if (result.blockTranscript || !result.transcript) return;
-          const combined = [baseText.trim(), result.transcript].filter(Boolean).join(' ');
+          const liveBase =
+            target === 'customer'
+              ? customerTranscriptRef.current
+              : target === 'technician'
+                ? technicianTranscriptRef.current
+                : resolutionDraftRef.current;
+          const combined = [liveBase.trim(), result.transcript].filter(Boolean).join(' ');
           if (target === 'customer') {
             updateCustomerTranscript(combined);
           } else if (target === 'technician') {
@@ -634,8 +651,20 @@ export default function App() {
       )}
 
       {lowConfidencePrompt && (
-        <div className="banner banner-warn" role="alert">
-          {lowConfidencePrompt}
+        <div className="banner banner-warn" role="alert" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>{lowConfidencePrompt}</span>
+          {pendingReadbackConsent && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setPendingReadbackConsent(null);
+                setLowConfidencePrompt(null);
+              }}
+            >
+              Confirm ₹{pendingReadbackConsent.amount} Readback
+            </button>
+          )}
         </div>
       )}
 
@@ -1058,6 +1087,7 @@ export default function App() {
               <button
                 type="button"
                 className={`btn ${confirmation.customerConfirmed ? 'btn-customer' : ''}`}
+                disabled={Boolean(pendingReadbackConsent) || gateResult.canIssueVerifiedCard}
                 onClick={() => openBoundaryConsentPrompt('customer')}
               >
                 {confirmation.customerConfirmed
@@ -1067,7 +1097,11 @@ export default function App() {
               <button
                 type="button"
                 className={`btn ${confirmation.technicianConfirmed ? 'btn-tech' : ''}`}
-                disabled={!confirmation.customerConfirmed && !confirmation.technicianConfirmed}
+                disabled={
+                  Boolean(pendingReadbackConsent) ||
+                  gateResult.canIssueVerifiedCard ||
+                  (!confirmation.customerConfirmed && !confirmation.technicianConfirmed)
+                }
                 onClick={() => openBoundaryConsentPrompt('technician')}
               >
                 {confirmation.technicianConfirmed
