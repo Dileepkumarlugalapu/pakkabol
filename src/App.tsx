@@ -453,6 +453,7 @@ export default function App() {
   }
 
   const [copiedCard, setCopiedCard] = useState(false);
+  const [manualCopyCardText, setManualCopyCardText] = useState<string | null>(null);
 
   const hasBothStatements =
     customerTranscript.trim().length > 0 && technicianTranscript.trim().length > 0;
@@ -504,16 +505,19 @@ export default function App() {
       customerLang,
       technicianLang,
     });
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       navigator.clipboard
         .writeText(cardText)
         .then(() => {
           setCopiedCard(true);
+          setManualCopyCardText(null);
           setTimeout(() => setCopiedCard(false), 2500);
         })
         .catch(() => {
-          setSpeechError('Clipboard access was blocked by the browser. You can select and copy the verified summary text directly.');
+          setManualCopyCardText(cardText);
         });
+    } else {
+      setManualCopyCardText(cardText);
     }
   }
 
@@ -1050,6 +1054,21 @@ export default function App() {
                 </span>
               </div>
             </div>
+
+            {manualCopyCardText && (
+              <div className="banner banner-warn" style={{ marginTop: 8 }}>
+                <div style={{ marginBottom: 6 }}>
+                  Clipboard is unavailable on this origin. Select and copy the card below:
+                </div>
+                <textarea
+                  readOnly
+                  aria-label="Copyable Verified Job Card"
+                  className="textarea"
+                  value={manualCopyCardText}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </div>
+            )}
 
             {!gateResult.canIssueVerifiedCard ? (
               <div>
