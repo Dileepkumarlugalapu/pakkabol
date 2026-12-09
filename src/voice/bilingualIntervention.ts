@@ -63,6 +63,23 @@ export interface BilingualInterventionPair {
   technicianPrompt: string;
 }
 
+export interface LocalizedInterventionEntry {
+  termId: TermId;
+  lang: SupportedVoiceLang;
+  text: string;
+}
+
+/** Every localized intervention sentence, used to bind bundled audio clips to exact text. */
+export function allLocalizedInterventions(): LocalizedInterventionEntry[] {
+  const entries: LocalizedInterventionEntry[] = [];
+  (Object.keys(TE_INTERVENTIONS) as TermId[]).forEach((termId) => {
+    entries.push({ termId, lang: 'te-IN', text: TE_INTERVENTIONS[termId] });
+    entries.push({ termId, lang: 'kn-IN', text: KN_INTERVENTIONS[termId] });
+    entries.push({ termId, lang: 'hi-IN', text: HI_INTERVENTIONS[termId] });
+  });
+  return entries;
+}
+
 export function formatBilingualInterventionPair(
   prompt: InterventionPrompt,
   customerLang: SupportedVoiceLang,

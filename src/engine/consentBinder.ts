@@ -34,9 +34,9 @@ export interface ConsentSubmissionResult {
 }
 
 const AFFIRMATIVE_RE =
-  /^(?:yes|yeah|yep|correct|avunu|sare|sari|haan|ha|ok|okay)\b/i;
+  /^(?:(?:yes|yeah|yep|correct|avunu|sare|sari|haan|ha|ok|okay)\b|ಹೌದು|ಸರಿ|అవును|సరే|हाँ|हां|ठीक\s+है|सही\s+है)/i;
 const NEGATIVE_RE =
-  /\b(?:no|nope|change|wrong|not\s+correct|kaadu|ledu|vaddu|beda|illa|nahi)\b/i;
+  /\b(?:no|nope|change|wrong|not\s+correct|kaadu|ledu|vaddu|beda|illa|nahi)\b|కాదు|లేదు|వద్దు|ಇಲ್ಲ|ಬೇಡ|ಅಲ್ಲ|नहीं|गलत/i;
 
 export function createConsentPrompt(params: {
   promptId: string;

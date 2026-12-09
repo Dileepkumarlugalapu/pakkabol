@@ -54,6 +54,20 @@ const NUMBER_WORDS_KN: Record<number, string> = {
   3000: 'ಮೂರು ಸಾವಿರ',
 };
 
+const NUMBER_WORDS_HI: Record<number, string> = {
+  500: 'पाँच सौ',
+  800: 'आठ सौ',
+  1000: 'एक हज़ार',
+  1500: 'पंद्रह सौ',
+  1600: 'सोलह सौ',
+  1800: 'अठारह सौ',
+  2000: 'दो हज़ार',
+  2300: 'तेईस सौ',
+  2400: 'चौबीस सौ',
+  2500: 'ढाई हज़ार',
+  3000: 'तीन हज़ार',
+};
+
 export function expandNumbersForTTS(
   input: string | number,
   lang: SupportedVoiceLang
@@ -70,6 +84,9 @@ export function expandNumbersForTTS(
       return NUMBER_WORDS_KN[val]
         ? `${NUMBER_WORDS_KN[val]} ರೂಪಾಯಿ`
         : `${val} ರೂಪಾಯಿ`;
+    }
+    if (lang === 'hi-IN') {
+      return NUMBER_WORDS_HI[val] ? `${NUMBER_WORDS_HI[val]} रुपये` : `${val} रुपये`;
     }
     if (NUMBER_WORDS_EN[val]) {
       return `${NUMBER_WORDS_EN[val]} rupees`;
@@ -118,18 +135,26 @@ async function defaultClipSizeVerifier(url: string): Promise<number | null> {
 export class BundledAudioAdapter implements SpeechOutputAdapter {
   private readonly bundledAudioMap: Partial<Record<SupportedVoiceLang, string>>;
   private readonly verifyClipSize: ClipSizeVerifier;
+  /**
+   * Exact-text clips: spoken text -> audio URL. Checked before the generic
+   * per-language map so a bundled clip only ever plays when it contains
+   * exactly the words being spoken (never a fixed line for dynamic text).
+   */
+  private readonly textClipMap: Record<string, string>;
   private activeAudio: HTMLAudioElement | null = null;
 
   constructor(
     bundledAudioMap: Partial<Record<SupportedVoiceLang, string>> = {},
-    verifyClipSize: ClipSizeVerifier = defaultClipSizeVerifier
+    verifyClipSize: ClipSizeVerifier = defaultClipSizeVerifier,
+    textClipMap: Record<string, string> = {}
   ) {
     this.bundledAudioMap = bundledAudioMap;
     this.verifyClipSize = verifyClipSize;
+    this.textClipMap = textClipMap;
   }
 
   async speak(text: string, lang: SupportedVoiceLang): Promise<SpeechSpeakResult> {
-    const url = this.bundledAudioMap[lang];
+    const url = this.textClipMap[text] ?? this.bundledAudioMap[lang];
     if (url && typeof Audio !== 'undefined') {
       const size = await this.verifyClipSize(url);
       if (size !== null && size >= 1024) {
@@ -192,7 +217,9 @@ export class BrowserTTSAdapter implements SpeechOutputAdapter {
   async speak(text: string, lang: SupportedVoiceLang): Promise<SpeechSpeakResult> {
     const expanded = expandNumbersForTTS(text, lang);
     if (!this.catalog || !this.hasVoiceFor(lang) || typeof SpeechSynthesisUtterance === 'undefined') {
-      return this.fallback.speak(expanded, lang);
+      // Bundled clips are keyed by exact original text; fall back to screen text if none matches.
+      const clipRes = await this.fallback.speak(text, lang);
+      return { ...clipRes, spokenText: expanded };
     }
     this.catalog.cancel();
     const utterance = new SpeechSynthesisUtterance(expanded);

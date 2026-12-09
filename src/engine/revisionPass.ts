@@ -31,13 +31,13 @@ const AMOUNT_TOKEN =
 
 // Match nearest amount before correction marker (never crossing another 3-6 digit amount)
 const REVOKED_PAIR_RE = new RegExp(
-  `(${AMOUNT_TOKEN})((?:(?!\\b\\d{3,6}\\b)[^.!?;]){0,35}?\\b${CORRECTION_MARKERS}\\b[,:\\s—-]*)((?:₹|rs\\.?|inr)?\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d{3,6})(?:\\s*(?:\\/-|rupees|rupaye|rs))?)`,
+  `(${AMOUNT_TOKEN})((?:(?!\\b\\d{3,6}\\b)[^.!?;।]){0,35}?\\b${CORRECTION_MARKERS}\\b[,:\\s—-]*)((?:₹|rs\\.?|inr)?\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d{3,6})(?:\\s*(?:\\/-|rupees|rupaye|rs))?)`,
   'gi'
 );
 
 // Only treat as dangling correction if the correction marker is at the end (or followed by a retraction phrase like "that was wrong")
 const DANGLING_CORRECTION_RE = new RegExp(
-  `(${AMOUNT_TOKEN})((?:(?!\\b\\d{3,6}\\b)[^.!?;]){0,25}?\\b${CORRECTION_MARKERS}\\b(?:[.,…\\s—-]*|[,:\\s—-]+(?:that\\s+was\\s+wrong|cancel\\s+that|ignore\\s+that|never\\s+mind|galat\\s+tha|thappu|tappu)[.,…\\s—-]*))$`,
+  `(${AMOUNT_TOKEN})((?:(?!\\b\\d{3,6}\\b)[^.!?;।]){0,25}?\\b${CORRECTION_MARKERS}\\b(?:[.,…\\s—-]*|[,:\\s—-]+(?:that\\s+was\\s+wrong|cancel\\s+that|ignore\\s+that|never\\s+mind|galat\\s+tha|thappu|tappu)[.,…\\s—-]*))$`,
   'i'
 );
 
@@ -77,7 +77,7 @@ export function runRevisionPass(rawTranscript: string): RevisionPassResult {
       (fullMatch, aFull, aNumStr, mid, bFull, offset: number, whole: string) => {
         // Check trailing words immediately after bFull in the same clause for dimension mismatch
         const afterEnd = offset + fullMatch.length;
-        const tailMatch = whole.slice(afterEnd).match(/^[^.!?;]{0,25}/);
+        const tailMatch = whole.slice(afterEnd).match(/^[^.!?;।]{0,25}/);
         const rightContext = `${bFull}${tailMatch ? tailMatch[0] : ''}`;
         const leftContext = `${aFull}${mid}`;
 

@@ -1,15 +1,54 @@
-# PakkaBol — YouTube Demo Production Script (Target: 2:30, Max: 3:00)
+# PakkaBol — Round 3 Live Pitch & Demo Script (3:00 max)
 
-**Setup:** Open http://localhost:3000 in Google Chrome (with mic allowed). Start with a clean screen (`Start Over`).
+**Setup (before judges arrive):** Chrome open at the app, mic allowed, Projector OFF. Run Voice Diagnostics once (bottom card) so mic/TTS readiness is visible. Keep Wispr Flow ready as the dictation layer.
 
-| Time | Action on Screen | Spoken Narration / Voice Input |
-| :--- | :--- | :--- |
-| **0:00–0:15** | Show PakkaBol clean main screen. | *"Every day, home repair jobs end in arguments—not because anyone is dishonest, but because '₹1,500' meant 'total including parts' to the customer and 'labour only' to the technician. PakkaBol catches these mismatches before work starts."* |
-| **0:15–0:30** | Point out **Keyless Local Mode**, language selector (`en-IN`), and separate **Customer** / **Technician** panels. | *"PakkaBol is voice-first and runs locally with zero API keys."* |
-| **0:30–0:55** | Click **Speak (Customer)** and speak into mic (or use live voice). | Customer speaks: *"Replace the leaking pipe. Don't cut the granite. I want the total including parts under ₹1,500. Any extra work, ask me first."* |
-| **0:55–1:20** | Click **Speak (Technician)** and speak independently. | Technician speaks: *"I can replace the pipe. Granite may need cutting. ₹1,500 is labour only, parts extra. If needed, I'll replace other fittings too."* |
-| **1:20–1:45** | Scroll to **Commitment Comparison & Evidence** and **Shared Job Card (LOCKED)**. | *"Notice: 'Pipe replacement' is AGREED, but PakkaBol immediately blocks the job card on four mismatches—granite cutting, ₹1,500 coverage, parts inclusion, and extra-work approval—quoting exact evidence from both sides."* |
-| **1:45–2:05** | Click **Speak Question** in Section 4 (**PakkaBol Intervention**). | PakkaBol speaks the neutral clarification question aloud. |
-| **2:05–2:25** | Click **Speak Resolution** (or enter agreed terms), check both party confirmations, and click **Save Resolved Term** for the blocking terms. | *"Both parties clarify: ₹1,800 maximum total including parts, no granite cutting without approval, and prior approval for extra work."* |
-| **2:25–2:45** | Click **Confirm as Customer** and **Confirm as Technician**. Show **VERIFIED** Shared Job Card. | *"Only when every critical term is resolved and both sides confirm does the deterministic gate unlock the Verified Shared Job Card."* |
-| **2:45–2:55** | Closing shot of Verified Job Card. | *"PakkaBol: Understand it before the repair starts."* |
+## 0:00–0:20 — The hook (don't touch anything yet)
+
+> "Every day in India, a repair job turns into an argument — not because anyone is dishonest, but because *'₹1,500'* meant **total including parts** to the customer and **labour only** to the technician. Google Translate tells you what he said. **PakkaBol tells you what you both actually agreed** — and refuses to unlock the job card until you do."
+
+Point at the hero: gate pill LOCKED, score 0/5.
+
+## 0:20–1:05 — Guided demo (one tap)
+
+Tap **▶ Run 90-second Guided Demo**. Narrate over it briefly:
+
+- Step 1–2: both statements load; *"Same ₹1,500, opposite meaning — and notice the evidence quotes under every term. Nothing is guessed."*
+- Step 3: each term resolves live (price → parts → granite → extra work) with the gate-ready sentence shown.
+- Step 4: *"The card is still locked. It unlocks only when both people confirm the exact words."*
+
+End your line on: **"That ₹1,800 maximum, granite rule and ask-first rule — that's now a card you can WhatsApp the technician before a single screw is opened."** Show the share row.
+
+## 1:05–1:50 — The curveball judges can't break
+
+Load the **Gas Refill TE ↔ KN** gallery card. Press **Play customer clip (TE)** then **Play technician clip** — real audio plays, transcripts appear.
+
+> "Telugu customer, Kannada technician. ₹1,500 all-in versus ₹1,500 labour plus ₹800 gas. PakkaBol blocks it in both languages."
+
+Then type one curveball of your own (or invite a judge's): e.g. technician *"Actually ₹1,600 total including parts, I won't cut the granite, I'll ask before extra work."* Watch terms flip in real time. **Type a vague line** (*"we'll see"*) → watch it stay AMBIGUOUS, never AGREED.
+
+## 1:50–2:25 — Voice-first proof
+
+Hand the device over: press **Alt+1**, dictate a simple agreement in English (or Hindi), **Alt+2** for the reply with matching terms. Walk straight to section 5, tap **Hand to Customer → Confirm**, then **🎙 Speak my confirmation** and say *"yes"*. Do the same for the technician in their language if possible.
+
+> "Confirmation is spoken, forced-choice, and hash-bound. If you change one word afterwards, both confirmations die instantly — try it."
+
+(Edit the amount by ₹100 → gate re-locks. This is the moment judges remember.)
+
+## 2:25–2:50 — Why this wins
+
+> "Three things nobody else can click past: one, a **deterministic gate** — no LLM, no button can force VERIFIED. Two, **evidence for every term**, in both languages. Three, it runs **keyless, offline-safe, on one shared phone** at the doorstep — clips, Wispr Flow, or live mic."
+
+## 2:50–3:00 — Close
+
+> "PakkaBol: understand it before the repair starts. Same number should never mean two different jobs."
+
+---
+
+## Judge Q&A crib sheet
+
+- **"Isn't this just translation + an LLM?"** No LLM anywhere in the core. Extraction/comparison/gate are deterministic TypeScript, unit-tested (171 tests, incl. adversarial false-agreement traps). Same input → same verdict, every run.
+- **"What if both accept but one is lying?"** PakkaBol prevents *accidental* mismatch, it doesn't prove identity/intent — sequential spoken confirmation on one device, documented honestly. It's a clarity record, not a legal contract.
+- **"Offline?"** Core engine is fully local; live mic needs the browser's speech service (disclosed). Stage backups: real bundled TE/KN/HI clips + typed/Flow dictation work with zero Wi-Fi.
+- **"Languages?"** en-IN, te-IN, kn-IN, hi-IN with script numerals and lexicon; trades from plumbing to AC/electrical with a generic repair-object parser.
+- **"Market?"** 100M+ Indian home repairs a year, mostly verbal, increasingly cross-language in metros — zero-key doorstep UX, WhatsApp-native output.
+- **"What breaks?"** Try us: type *"fix everything, we'll see"* — it stays AMBIGUOUS forever. Type *"₹1,500 total"* vs *"₹1,500 labour only"* — CONFLICT. Edit after VERIFIED — re-locks.

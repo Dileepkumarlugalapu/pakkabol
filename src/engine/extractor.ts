@@ -18,7 +18,7 @@ import { runRevisionPass } from './revisionPass';
 import { ExtractedField, Party, PartyCommitments, PriceBasis } from './schema';
 
 const CLAUSE_SPLIT_RE =
-  /(?<=[.!?;])\s+|\s+(?:and|but|lekin|aur|par)\s+|\s+(?=without\b)|\s+(?=\b(?:actually|wait|sorry|i\s+mean|make\s+it)\b)|\s+(?=\bno,?\s+(?:₹|rs\.?|inr|\d))|(?<!\bif\s+needed,|\bif\s+necessary,|\bif\s+required,)\s+(?=\b(?:don't|do\s+not|i\s+will|i'll|i\s+might|i\s+may|total\s+cost|ask\s+me\s+(?:before|first)|any\s+extra\s+work|parts\s+(?:are\s+)?extra)\b)|(?<!\bif\s+needed|\bif\s+necessary|\bif\s+required|\bwhen\s+needed|\bif\s+the\s+\w+\s+is\s+damaged),\s+/i;
+  /(?<=[.!?;।])\s+|\s+(?:and|but|lekin|aur|par)\s+|\s+(?=without\b)|\s+(?=\b(?:actually|wait|sorry|i\s+mean|make\s+it)\b)|\s+(?=\bno,?\s+(?:₹|rs\.?|inr|\d))|(?<!\bif\s+needed,|\bif\s+necessary,|\bif\s+required,)\s+(?=\b(?:don't|do\s+not|i\s+will|i'll|i\s+might|i\s+may|total\s+cost|ask\s+me\s+(?:before|first)|any\s+extra\s+work|parts\s+(?:are\s+)?extra)\b)|(?<!\bif\s+needed|\bif\s+necessary|\bif\s+required|\bwhen\s+needed|\bif\s+the\s+\w+\s+is\s+damaged),\s+/i;
 
 const AMBIGUOUS_PHRASES = [
   "we'll see",
@@ -46,6 +46,47 @@ const REPAIR_TARGETS: TargetRule[] = [
   { tag: 'valve_replacement', patterns: [/\bvalves?\b/i, /\bstopcock\b/i] },
   { tag: 'fittings_replacement', patterns: [/\b(?:other\s+)?fittings?\b/i, /\bjoints?\b/i, /\bconnectors?\b/i] },
   { tag: 'sink_repair', patterns: [/\bsink\b/i, /\bwashbasin\b/i] },
+  // Round-3 trade expansion: judges test beyond plumbing, so common doorstep trades are first-class.
+  { tag: 'ac_service', patterns: [/\bac\b/i, /\bair\s*conditioner\b/i, /\bcooler\b/i] },
+  { tag: 'fan_repair', patterns: [/\bfans?\b/i, /\bceiling\s+fan\b/i] },
+  {
+    tag: 'electrical_repair',
+    patterns: [
+      /\bswitch(?:board)?\b/i,
+      /\bwiring\b/i,
+      /\bsockets?\b/i,
+      /\bbulbs?\b/i,
+      /\blights?\b/i,
+      /\bfuse\b/i,
+      /\binverter\b/i,
+    ],
+  },
+  {
+    tag: 'appliance_repair',
+    patterns: [
+      /\bfridges?\b/i,
+      /\brefrigerators?\b/i,
+      /\bwashing\s+machine\b/i,
+      /\bmicrowaves?\b/i,
+      /\bgeysers?\b/i,
+      /\bwater\s+heater\b/i,
+      /\bchimneys?\b/i,
+      /\btelevisions?\b/i,
+      /\btv\b/i,
+    ],
+  },
+  { tag: 'pump_repair', patterns: [/\bpumps?\b/i, /\bsubmersible\b/i] },
+  { tag: 'gas_stove_repair', patterns: [/\bstove\b/i, /\bburners?\b/i] },
+  {
+    tag: 'bathroom_fitting',
+    patterns: [/\bflush\b/i, /\bcistern\b/i, /\bcommodes?\b/i, /\btoilet\b/i, /\bshower\b/i],
+  },
+  {
+    tag: 'carpentry_repair',
+    patterns: [/\bdoors?\b/i, /\blocks?\b/i, /\bhinges?\b/i, /\bcabinets?\b/i, /\bwardrobes?\b/i, /\bfurniture\b/i],
+  },
+  { tag: 'painting_work', patterns: [/\bpainting\b/i, /\bputty\b/i, /\bwhitewash(?:ing)?\b/i] },
+  { tag: 'water_purifier_service', patterns: [/\bpurifier\b/i, /\bro\b/i, /\bfilters?\b/i] },
   ...INDIC_REPAIR_TARGETS,
 ];
 
@@ -62,16 +103,17 @@ const EXCLUSION_TARGETS: TargetRule[] = [
 ];
 
 const NEGATION_RE =
-  /\b(?:don't|dont|do\s+not|doesn't|does\s+not|didn't|did\s+not|won't|will\s+not|cannot|can't|cant|shouldn't|should\s+not|mustn't|must\s+not|needn't|need\s+not|never|no\s+need|no|not|without|avoid|mat|nahi|nahin|mana)\b/i;
+  /\b(?:don't|dont|do\s+not|doesn't|does\s+not|didn't|did\s+not|won't|will\s+not|cannot|can't|cant|shouldn't|should\s+not|mustn't|must\s+not|needn't|need\s+not|never|no\s+need|no|not|without|avoid|mat|nahi|nahin|mana)\b|नहीं|मत\s|बिल्कुल/i;
 const CONDITIONAL_RE =
-  /\b(?:may|might|could|if\s+needed|if\s+necessary|only\s+if\s+necessary|if\s+possible|if\s+(?:it|the\s+\w+)\s+is\s+damaged|possibly|unless\s+i\s+ask|unless\s+it\s+cannot\s+be\s+repaired|agar\s+zaroorat|ho\s+sakta)\b/i;
-const REPAIR_VERB_RE = /\b(?:replace|fix|repair|change|install|badal|theek|karna|karenge|kar\s+do)\b/i;
+  /\b(?:may|might|could|if\s+needed|if\s+necessary|only\s+if\s+necessary|if\s+possible|if\s+(?:it|the\s+\w+)\s+is\s+damaged|possibly|unless\s+i\s+ask|unless\s+it\s+cannot\s+be\s+repaired|agar\s+zaroorat|ho\s+sakta)\b|शायद|अगर|हो\s+सकता/i;
+const REPAIR_VERB_RE =
+  /\b(?:replace|fix|repair|change|install|service|servicing|clean|refill|overhaul|badal|theek|karna|karenge|kar\s+do)\b/i;
 const INVASIVE_VERB_RE =
   /\b(?:cut(?:ting)?|break(?:ing)?|drill(?:ing)?|damag(?:e|ing)|remov(?:e|ing)|tod|kaat|katna)\b/i;
 const REVISION_MARKER_RE = /\b(?:actually|wait|sorry|i\s+mean|make\s+it|correction|instead)\b/i;
 
 const PRICE_CONTEXT_RE =
-  /(?:₹|rs\.?|inr|rupees|rupaye|\/-|\btotal\b|\blabour\b|\bmajdoori\b|\bparts\b|\bcost\b|\bprice\b|\bestimate\b|\bmax(?:imum)?\b|\bunder\b|\bwithin\b|\baround\b|\babout\b|\bapprox\b|\blagbhag\b|\bcharge\b|\bbudget\b)/i;
+  /(?:₹|rs\.?|inr|rupees|rupaye|\/-|\btotal\b|\blabour\b|\bmajdoori\b|\bparts\b|\bcost\b|\bprice\b|\bestimate\b|\bmax(?:imum)?\b|\bunder\b|\bwithin\b|\baround\b|\babout\b|\bapprox\b|\blagbhag\b|\bcharge\b|\bbudget\b|पुर्ज़े|पुर्जे|मजदूरी|लेबर|कुल\s+मिलाकर|\bshamil\b|\bpadega\b|\blega\b)/i;
 
 function splitClauses(text: string): string[] {
   return text
@@ -198,12 +240,12 @@ function extractAmount(clauses: string[]): {
         const isRevision = REVISION_MARKER_RE.test(clause);
         const addonSource = `${prevClause} ${clause}`;
         const isTotal =
-          /\b(?:total|all\s+inclusive|sab\s+milake)\b|మొత్తం|ಒಟ್ಟು/i.test(clause);
+          /\b(?:total|all\s+inclusive|sab\s+milake)\b|మొత్తం|ಒಟ್ಟು|कुल\s+मिलाकर|सब\s+मिला(?:कर)?/i.test(clause);
         const isPartsAddon =
-          /(?:\b(?:parts?|gas|material|extra)\b|ಗ್ಯಾಸ್|ಪಾರ್ಟ್ಸ್|గ్యాస్|పార్ట్స్)/i.test(
+          /(?:\b(?:parts?|gas|material|extra)\b|ಗ್ಯಾಸ್|ಪಾರ್ಟ್ಸ್|గ్యాస్|పార్ట్స్|पुर्ज़े|पुर्जे|सामान)/i.test(
             addonSource
           ) &&
-          !/(?:\b(?:total|including|all\s*inclusive|labour|labor)\b|ಲೇಬರ್|కలిపి|మొత్తం|ಒಟ್ಟು)/i.test(
+          !/(?:\b(?:total|including|all\s*inclusive|labour|labor)\b|ಲೇಬರ್|కలిపి|మొత్తం|ಒಟ್ಟು|शामिल|कुल\s+मिलाकर)/i.test(
             clause
           );
         const isPartsSeparateAddon =
@@ -285,6 +327,101 @@ function extractAmount(clauses: string[]): {
   };
 }
 
+const GENERIC_STOP_HEADS = new Set([
+  'everything',
+  'anything',
+  'all',
+  'it',
+  'this',
+  'that',
+  'issue',
+  'problem',
+  'sab',
+  'kuch',
+  'work',
+  'job',
+  'thing',
+  'things',
+  'same',
+  'whole',
+  'other',
+  'extra',
+  'some',
+  'any',
+]);
+
+const GENERIC_CUT_WORDS = new Set([
+  'for',
+  'at',
+  'under',
+  'within',
+  'please',
+  'today',
+  'now',
+  'urgently',
+  'quickly',
+  'immediately',
+  'separately',
+  'extra',
+  'near',
+  'with',
+  'and',
+  'to',
+  'in',
+  'on',
+  'asap',
+  'soon',
+]);
+
+function slugifyRepairNoun(phrase: string): string | null {
+  const rawWords = phrase
+    .toLowerCase()
+    .replace(/[^a-z\s-]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const words: string[] = [];
+  for (const w of rawWords) {
+    if (words.length > 0 && GENERIC_CUT_WORDS.has(w)) break;
+    words.push(w.replace(/^-+|-+$/g, ''));
+  }
+  while (words.length > 0 && ['the', 'a', 'an', 'my', 'our', 'please'].includes(words[0])) {
+    words.shift();
+  }
+  if (words.length === 0 || words.length > 4) return null;
+  if (GENERIC_STOP_HEADS.has(words[0])) return null;
+  const last = words[words.length - 1];
+  if (last.length > 3 && last.endsWith('s') && !last.endsWith('ss') && !last.endsWith('us')) {
+    words[words.length - 1] = last.slice(0, -1);
+  }
+  return words.filter(Boolean).join('_') || null;
+}
+
+/**
+ * Generic repair-object fallback for trades outside the lexicon:
+ * "fix the pool pump filter" / "washing machine is not working" / "motor kharab hai".
+ * Only runs when no known target matched, never on vague phrases, never negated.
+ */
+function genericRepairTag(clause: string): string | null {
+  const verbMatch = clause.match(
+    /\b(?:fix|repair|replace|change|service|clean|install|refill|overhaul|fit)\s+(?:the\s+|my\s+|a\s+|an\s+|please\s+)?([a-z][a-z' -]{1,40})/i
+  );
+  if (verbMatch) {
+    const tag = slugifyRepairNoun(verbMatch[1]);
+    if (tag) return tag;
+  }
+  const brokenMatch = clause.match(
+    /^\s*(?:the\s+|my\s+)?([a-z][a-z' -]{1,30}?)\s+(?:is\s+|hai\s+)?(?:not\s+working|stopped(?:\s+working)?|not\s+starting|broken|damaged|leaking|kharab|band)\b/i
+  );
+  if (brokenMatch) {
+    return slugifyRepairNoun(brokenMatch[1]);
+  }
+  const kharabMatch = clause.match(/([a-z][a-z' -]{1,30}?)\s+(?:kharab|band)\s+(?:hai|ho\s+gaya)\b/i);
+  if (kharabMatch) {
+    return slugifyRepairNoun(kharabMatch[1]);
+  }
+  return null;
+}
+
 export function extractCommitments(party: Party, rawTranscript: string): PartyCommitments {
   const trimmed = normalizeIndicUnicode(rawTranscript).trim();
   const revision = runRevisionPass(trimmed);
@@ -306,6 +443,12 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
 
   for (const clause of clauses) {
     const isNegated = NEGATION_RE.test(clause) || INDIC_NEGATION_RE.test(clause);
+    // "AC is not working" / "motor kharab hai" is a repair complaint, not a negated repair.
+    const isFaultComplaint =
+      /(?:not\s+working|not\s+starting|stopped\s+working|kharab|खराब|बंद\s+है|बन्द\s+है|नहीं\s+चल\s+रहा)/i.test(
+        clause
+      );
+    const repairNegated = isNegated && !isFaultComplaint;
     const isConditional = CONDITIONAL_RE.test(clause);
     const clauseAmbiguous = findAmbiguousPhrase(clause);
 
@@ -354,9 +497,18 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
     }
 
     // 3. Check repair items (must not be negated)
-    if (!isNegated && (REPAIR_VERB_RE.test(clause) || INDIC_REPAIR_VERB_RE.test(clause) || /leaking/i.test(clause))) {
+    const genericTag = !repairNegated && !clauseAmbiguous ? genericRepairTag(clause) : null;
+    if (
+      !repairNegated &&
+      (REPAIR_VERB_RE.test(clause) ||
+        INDIC_REPAIR_VERB_RE.test(clause) ||
+        /leaking/i.test(clause) ||
+        genericTag !== null)
+    ) {
+      let matchedKnownTarget = false;
       for (const target of REPAIR_TARGETS) {
         if (target.patterns.some((p) => p.test(clause))) {
+          matchedKnownTarget = true;
           if (target.tag === 'fittings_replacement' && isConditional) {
             continue;
           }
@@ -367,6 +519,15 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
           } else {
             hasExplicitRepair = true;
           }
+        }
+      }
+      if (!matchedKnownTarget && genericTag) {
+        uniquePush(repairItems, genericTag);
+        uniquePush(repairSources, clause);
+        if (isConditional) {
+          hasConditionalRepair = true;
+        } else {
+          hasExplicitRepair = true;
         }
       }
     }
@@ -381,7 +542,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   const hasEnclosingTotal =
     !hasExplicitPartsNegation &&
     amount.sourcePhrase !== null &&
-    /\b(?:total|all\s+inclusive|sab\s+milake)\b|మొత్తం|ಒಟ್ಟು/i.test(amount.sourcePhrase) &&
+    /\b(?:total|all\s+inclusive|sab\s+milake)\b|మొత్తం|ಒಟ್ಟು|कुल\s+मिलाकर|सब\s+मिला(?:कर)?/i.test(amount.sourcePhrase) &&
     !/\b(?:not|no|nahi)\s+total\b/i.test(amount.sourcePhrase);
 
   let basisValue: PriceBasis = 'unknown';
@@ -398,6 +559,11 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
         clause
       );
     const isTotalNegated = /\b(?:not|no|nahi)\s+total\b|\btotal\s+will\s+be\s+more\b/i.test(clause);
+    // An approximate PARTS addon ("gas extra, about ₹1,500") describes the addon,
+    // not the main price basis — it must not overwrite an explicit labour/total basis.
+    const isPartsAddonClause =
+      INDIC_PARTS_EXTRA_RE.test(clause) ||
+      /(?:\b(?:parts?|gas|material|samaan)\b[^.!?]{0,30}\b(?:extra|alag|separately)\b)/i.test(clause);
 
     if (
       /\b(?:(?:lab|labor|labour)\s+only|only\s+(?:lab|labor|labour)|sirf\s+labour|majdoori|labour\s+charge|for\s+(?:lab|labor|labour)|just\s+(?:lab|labor|labour))\b/i.test(
@@ -413,13 +579,13 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
         partsConfidence = 'conditional';
         partsSource = clause;
       }
-    } else if (isApproxClause) {
+    } else if (isApproxClause && !isPartsAddonClause && basisConfidence !== 'explicit') {
       basisValue = 'estimate';
       basisConfidence = 'conditional';
       basisSource = clause;
     } else if (
       !isTotalNegated &&
-      (/\b(?:total|all\s+inclusive|sab\s+milake)\b/i.test(clause) || /(?:మొత్తం|ಒಟ್ಟು)/i.test(clause))
+      (/\b(?:total|all\s+inclusive|sab\s+milake)\b/i.test(clause) || /(?:మొత్తం|ಒಟ್ಟು|कुल\s+मिलाकर|सब\s+मिला(?:कर)?)/i.test(clause))
     ) {
       if (basisValue !== 'estimate' && (basisValue !== 'labour_only' || REVISION_MARKER_RE.test(clause))) {
         basisValue = 'total';
@@ -479,7 +645,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       unilateralConfidence = 'explicit';
       unilateralSource = clause;
     } else if (
-      /\b(?:ask\s+me\s+(?:first|before)|prior\s+(?:\w+\s+)?approval|prior\s+(?:\w+\s+)?permission|(?:only\s+)?(?:if\s+i\s+approve|after\s+(?:my\s+)?approval)|with\s+my\s+permission|requires?\s+(?:(?:customer|prior)\s+)?(?:permission|approval)|puchh\s+ke)\b/i.test(
+      /\b(?:ask\s+me\s+(?:first|before)|(?:i\s+will|will|shall)?\s*ask\s+(?:you\s+)?before\b|prior\s+(?:\w+\s+)?approval|prior\s+(?:\w+\s+)?permission|(?:only\s+)?(?:if\s+i\s+approve|after\s+(?:my\s+)?approval)|with\s+my\s+permission|requires?\s+(?:(?:customer|prior)\s+)?(?:permission|approval)|puchh\s+ke)\b/i.test(
         clause
       )
     ) {

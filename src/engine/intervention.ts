@@ -8,7 +8,7 @@ const PRIORITY_ORDER: TermId[] = [
   'repair_scope',
 ];
 
-function buildNeutralQuestion(comp: TermComparison): string {
+export function buildNeutralQuestion(comp: TermComparison): string {
   switch (comp.termId) {
     case 'price_boundary':
       return `The customer stated ${comp.customerPosition}, while the technician stated ${comp.technicianPosition}. What is the agreed amount and does it cover total cost or labour only?`;
@@ -25,11 +25,20 @@ function buildNeutralQuestion(comp: TermComparison): string {
 
 export function selectNextIntervention(
   comparisons: TermComparison[],
-  resolutions: Partial<Record<TermId, ResolutionRecord>>
+  resolutions: Partial<Record<TermId, ResolutionRecord>>,
+  isResolutionValid?: (
+    comp: TermComparison,
+    res: ResolutionRecord | undefined
+  ) => boolean
 ): InterventionPrompt | null {
   const unresolved = comparisons.filter((c) => {
     const res = resolutions[c.termId];
-    const resolved = res && res.customerConfirmed && res.technicianConfirmed;
+    // Round-3 fix: a resolution that fails gate validation (stale positions,
+    // cross-term contradiction, session restore) must resurface as the next
+    // intervention instead of silently trapping the user in BLOCKED.
+    const resolved = isResolutionValid
+      ? isResolutionValid(c, res)
+      : Boolean(res && res.customerConfirmed && res.technicianConfirmed);
     return !resolved && c.state !== 'AGREED';
   });
 

@@ -1,3 +1,4 @@
+import { allLocalizedInterventions } from './bilingualIntervention';
 import { SupportedVoiceLang } from './SpeechInputAdapter';
 
 export type StageInputLayer = 'live_mic' | 'recorded_clip' | 'offline_typed';
@@ -34,7 +35,31 @@ export const STAGE_LIVENESS_1600_BACKUP: StageBackupScenario = {
 export const STAGE_RESOLUTION_2300_TEXT =
   'సరే, మొత్తం రెండు వేల మూడు వందలు, అన్ని కలిపి.';
 
+/** Real synthesised doorstep clips (system voices), played instead of routing audio through the mic. */
+export const TECHNICIAN_KN_CLIP_URL = '/audio/technician_kn.m4a';
+export const CUSTOMER_TE_CLIP_URL = '/audio/customer_te.m4a';
+
+/**
+ * Generic per-language bundled clips kept for the BundledAudioAdapter unit contract.
+ * The app itself speaks only via exact-text clips below (never a fixed line for dynamic text).
+ */
 export const DEFAULT_BUNDLED_TTS_CLIPS: Partial<Record<SupportedVoiceLang, string>> = {
-  'te-IN': '/audio/intervention_te.mp3',
-  'kn-IN': '/audio/intervention_kn.mp3',
+  'te-IN': '/audio/intervention_te_price_boundary.m4a',
+  'kn-IN': '/audio/intervention_kn_price_boundary.m4a',
 };
+
+function langPrefix(lang: SupportedVoiceLang): string {
+  if (lang === 'te-IN') return 'te';
+  if (lang === 'kn-IN') return 'kn';
+  if (lang === 'hi-IN') return 'hi';
+  return 'en';
+}
+
+/** Exact localized intervention text -> real bundled clip (offline stage safety net). */
+export const BUNDLED_INTERVENTION_TEXT_CLIPS: Record<string, string> =
+  Object.fromEntries(
+    allLocalizedInterventions().map((entry) => [
+      entry.text,
+      `/audio/intervention_${langPrefix(entry.lang)}_${entry.termId}.m4a`,
+    ])
+  );

@@ -256,7 +256,7 @@
         </div>
       </div>
       <div class="footer">
-        <span>PakkaBol · Round 2 Prototype</span>
+        <span>PakkaBol · Round 3 Submission</span>
         <span>01 / 09</span>
       </div>
     </div>
@@ -356,7 +356,7 @@
         <div class="card card-blue">
           <div class="step-num">1</div>
           <h3>Speak Independently</h3>
-          <p>Customer and technician each speak their own expectations into the mic in Indian English or Hindi/Hinglish—without copying each other.</p>
+          <p>Customer and technician each speak their own expectations—in English, Telugu, Kannada or Hindi, via mic, Wispr Flow dictation, or a labelled clip—without copying each other.</p>
         </div>
         <div class="card card-red">
           <div class="step-num" style="background: #dc2626;">2</div>
@@ -420,21 +420,21 @@
           <h3>1. Browser Voice Layer</h3>
           <ul>
             <li>React 18 + TypeScript + Vite (served via Nginx in Docker on port 3000).</li>
-            <li>Browser <code>Web Speech API</code> (<code>en-IN</code>, <code>hi-IN</code>, <code>en-US</code>) + <code>speechSynthesis</code>.</li>
+            <li>Browser <code>Web Speech API</code> (<code>en-IN</code>, <code>te-IN</code>, <code>kn-IN</code>, <code>hi-IN</code>) + <code>speechSynthesis</code> + real bundled TE/KN/HI clips.</li>
             <li>Zero API keys or <code>.env</code> required to launch.</li>
           </ul>
         </div>
         <div class="card card-amber">
           <h3>2. Semantic Extractor &amp; Comparator</h3>
           <ul>
-            <li>Handles spoken numbers (<em>“fifteen hundred”</em>), self-revisions (<em>“actually ₹1,800”</em>), negations (<em>“shouldn&apos;t cut”</em>, <em>“no parts at all”</em>), and conditionality.</li>
+            <li>Handles spoken numbers (<em>“fifteen hundred”</em>, <em>पंद्रह सौ</em>), self-revisions (<em>“actually ₹1,800”</em>), negations, conditionality — across plumbing, AC, electrical and generic repair objects.</li>
             <li>Assigns <code>AGREED</code>, <code>CONFLICT</code>, <code>UNCONFIRMED</code>, or <code>AMBIGUOUS</code>.</li>
           </ul>
         </div>
         <div class="card card-green">
           <h3>3. Default-Deny Receipt Gate</h3>
           <ul>
-            <li><strong>36/36</strong> automated Vitest tests (dev, held-out, adversarial, E2E).</li>
+            <li><strong>171/171</strong> automated Vitest tests (dev, held-out, adversarial, Indic, voice, UI, E2E) in CI.</li>
             <li>Re-extracts resolutions, cross-checks price↔parts, binds <code>summaryHash</code> &amp; sequential timestamps.</li>
             <li>No LLM or UI click can bypass the gate.</li>
           </ul>
@@ -461,7 +461,7 @@
         <div class="card card-amber">
           <h3>Connectivity &amp; Privacy</h3>
           <p><strong>Risk:</strong> Browser speech recognition requires internet to stream audio to the browser vendor&apos;s speech service; Hinglish/noisy accuracy varies.</p>
-          <p><strong>Mitigation:</strong> Disclosed in UI &amp; README; transcripts stay in-memory only (cleared on refresh/Start Over); zero server DB.</p>
+          <p><strong>Mitigation:</strong> Disclosed in UI &amp; README; session recovery in sessionStorage (cleared by Start Over/tab close), verified cards only in on-device history; zero server DB. Bundled clips + typed/Flow paths work fully offline.</p>
         </div>
         <div class="card card-blue">
           <h3>Future Cost &amp; Scope Limits</h3>
@@ -527,9 +527,9 @@
           <p>Share simple QR links through Resident Welfare Associations so homeowners run a 30-second PakkaBol check on high-risk or parts-heavy repairs before work begins.</p>
         </div>
         <div class="card-navy" style="border-top: 5px solid #d97706;">
-          <span class="badge badge-amber">Phase 3 · Round 3 Rigor</span>
-          <h3 style="margin-top: 12px;">Correction Cycle</h3>
-          <p>Build full conversation-timeline state (proposals, corrections, withdrawals), measure False <code>VERIFIED</code> rate on real field recordings, and evaluate Quick Capture UX.</p>
+          <span class="badge badge-amber">Round 3 · Shipped</span>
+          <h3 style="margin-top: 12px;">Guided Demo, Voice Consent &amp; WhatsApp Card</h3>
+          <p>90-second guided demo, 6-scenario trap gallery, guided resolution builder, spoken confirmation in TE/KN/HI, Hindi Devanagari engine, trades beyond plumbing, on-device history — all covered by 171 tests.</p>
         </div>
       </div>
       <div class="footer">
