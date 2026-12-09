@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../src/App';
+import {
+  getNoReadText,
+  NoReadPromptKey,
+  noReadGateKey,
+  noReadStateKey,
+} from '../src/voice/noReadPrompts';
+
+const ALL_KEYS: NoReadPromptKey[] = [
+  'agreed',
+  'conflict',
+  'unconfirmed',
+  'ambiguous',
+  'gateBlocked',
+  'gateIncomplete',
+  'gateClarification',
+  'gateVerified',
+  'confirmAsk',
+  'listenTerms',
+];
+
+describe('No-Read Mode prompts (illiterate-first spoken lines)', () => {
+  it('every prompt exists in en-IN, hi-IN, te-IN and kn-IN', () => {
+    for (const lang of ['en-IN', 'hi-IN', 'te-IN', 'kn-IN'] as const) {
+      for (const key of ALL_KEYS) {
+        expect(getNoReadText(lang, key).length, `${lang}:${key}`).toBeGreaterThan(8);
+      }
+    }
+  });
+
+  it('spoken lines are in the right script', () => {
+    expect(getNoReadText('hi-IN', 'conflict')).toContain('समस्या');
+    expect(getNoReadText('hi-IN', 'gateVerified')).toContain('हो गया');
+    expect(getNoReadText('te-IN', 'conflict')).toContain('సమస్య');
+    expect(getNoReadText('kn-IN', 'conflict')).toContain('ಸಮಸ್ಯೆ');
+    expect(getNoReadText('en-IN', 'gateBlocked')).toContain('Stop');
+  });
+
+  it('maps comparison states and gate statuses to prompt keys', () => {
+    expect(noReadStateKey('AGREED')).toBe('agreed');
+    expect(noReadStateKey('CONFLICT')).toBe('conflict');
+    expect(noReadStateKey('UNCONFIRMED')).toBe('unconfirmed');
+    expect(noReadStateKey('AMBIGUOUS')).toBe('ambiguous');
+    expect(noReadGateKey('VERIFIED')).toBe('gateVerified');
+    expect(noReadGateKey('BLOCKED')).toBe('gateBlocked');
+    expect(noReadGateKey('INCOMPLETE')).toBe('gateIncomplete');
+    expect(noReadGateKey('NEEDS_CLARIFICATION')).toBe('gateClarification');
+  });
+});
+
+function findButtonByText(container: HTMLElement, text: string): HTMLButtonElement {
+  const btn = Array.from(container.querySelectorAll('button')).find((b) =>
+    b.textContent?.includes(text)
+  );
+  if (!btn) throw new Error(`Button containing "${text}" not found`);
+  return btn as HTMLButtonElement;
+}
+
+describe('No-Read Mode UI', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+    window.sessionStorage.clear();
+    window.localStorage.clear();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+    vi.restoreAllMocks();
+  });
+
+  it('keeps read AND tap-to-speak together, toggles no-read-mode, and shows the big blocked visual', async () => {
+    await act(async () => {
+      root.render(<App />);
+    });
+    expect(container.querySelector('.app-shell')?.className).not.toContain('no-read-mode');
+
+    // Read mode first: tap-to-speak must already be available alongside the text.
+    await act(async () => {
+      findButtonByText(container, 'Load Demo Sample').click();
+    });
+    const listenInReadMode = Array.from(container.querySelectorAll('button')).filter((b) =>
+      b.textContent?.includes('Listen')
+    );
+    expect(listenInReadMode.length).toBeGreaterThanOrEqual(5);
+    expect(findButtonByText(container, 'Hear status')).toBeTruthy();
+
+    const toggle = findButtonByText(container, 'No-Read Mode');
+    await act(async () => {
+      toggle.click();
+    });
+    expect(container.querySelector('.app-shell')?.className).toContain('no-read-mode');
+    expect(findButtonByText(container, 'No-Read Mode').getAttribute('aria-pressed')).toBe('true');
+
+    const listenButtons = Array.from(container.querySelectorAll('button')).filter((b) =>
+      b.textContent?.includes('Listen')
+    );
+    expect(listenButtons.length).toBeGreaterThanOrEqual(5);
+
+    const visual = container.querySelector('.no-read-gate-visual');
+    expect(visual).not.toBeNull();
+    expect(visual?.textContent).toContain('⛔');
+  });
+});

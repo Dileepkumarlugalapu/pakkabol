@@ -27,6 +27,11 @@ import {
 } from './engine/resolutionBuilder';
 import { Party, ResolutionRecord, TermComparison, TermId } from './engine/schema';
 import { formatBilingualInterventionPair } from './voice/bilingualIntervention';
+import {
+  getNoReadText,
+  noReadGateKey,
+  noReadStateKey,
+} from './voice/noReadPrompts';
 import { buildBilingualJobCard, getAgreementHeading } from './voice/bilingualJobCard';
 import {
   clearSessionState,
@@ -179,6 +184,7 @@ export default function App() {
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
   const [isSynthesisedClip, setIsSynthesisedClip] = useState(false);
   const [isProjectorView, setIsProjectorView] = useState(false);
+  const [noReadMode, setNoReadMode] = useState(false);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
   const [pendingRecovery, setPendingRecovery] = useState<PersistedSessionState | null>(() =>
     loadSessionState()
@@ -218,6 +224,9 @@ export default function App() {
   const activeConsentPromptRef = useRef(activeConsentPrompt);
   const guidedTokenRef = useRef(0);
   const guidedAutoStartedRef = useRef(false);
+  const noReadTermSpokenRef = useRef('');
+  const noReadGateSpokenRef = useRef('');
+  const noReadConsentSpokenRef = useRef<string | null>(null);
   customerTranscriptRef.current = customerTranscript;
   technicianTranscriptRef.current = technicianTranscript;
   resolutionDraftRef.current = resolutionDraft;
@@ -836,6 +845,80 @@ export default function App() {
     else setTtsFallbackNotice(null);
   }
 
+  /** No-Read Mode: hear one term fully — both positions (amounts spoken in native words), the state, then the neutral question, in each party's language. */
+  async function listenToTerm(comp: TermComparison) {
+    const stateKey = noReadStateKey(
+      comp.state === 'AGREED' || isValidResolution(comp) ? 'AGREED' : comp.state
+    );
+    const pair = formatBilingualInterventionPair(
+      {
+        termId: comp.termId,
+        customerSummary: comp.customerPosition,
+        technicianSummary: comp.technicianPosition,
+        question: buildNeutralQuestion(comp),
+      },
+      customerLang,
+      technicianLang
+    );
+    await speakText(getNoReadText(customerLang, 'listenTerms'), customerLang);
+    await speakText(comp.customerPosition, customerLang);
+    await speakText(getNoReadText(customerLang, stateKey), customerLang);
+    await speakText(pair.customerPrompt, customerLang);
+    if (technicianLang !== customerLang) {
+      await speakText(comp.technicianPosition, technicianLang);
+      await speakText(getNoReadText(technicianLang, stateKey), technicianLang);
+      await speakText(pair.technicianPrompt, technicianLang);
+    }
+  }
+
+  // No-Read Mode auto-speech: speak the current blocking term in both languages, once per change.
+  useEffect(() => {
+    if (!noReadMode || !hasBothStatements || !targetComp || !targetBilingual) return;
+    const key = `term:${targetComp.termId}:${customerLang}:${technicianLang}:${customerTranscript}:${technicianTranscript}`;
+    if (noReadTermSpokenRef.current === key) return;
+    noReadTermSpokenRef.current = key;
+    const comp = targetComp;
+    const pair = targetBilingual;
+    void (async () => {
+      const stateKey = noReadStateKey(
+        comp.state === 'AGREED' || isValidResolution(comp) ? 'AGREED' : comp.state
+      );
+      await speakText(getNoReadText(customerLang, stateKey), customerLang);
+      await speakText(pair.customerPrompt, customerLang);
+      if (technicianLang !== customerLang) {
+        await speakText(getNoReadText(technicianLang, stateKey), technicianLang);
+        await speakText(pair.technicianPrompt, technicianLang);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noReadMode, hasBothStatements, targetBilingual, customerLang, technicianLang, customerTranscript, technicianTranscript]);
+
+  // No-Read Mode auto-speech: announce every gate status change in both languages.
+  useEffect(() => {
+    if (!noReadMode || !hasBothStatements) return;
+    const key = `gate:${gateResult.status}:${customerLang}:${technicianLang}:${currentHash}`;
+    if (noReadGateSpokenRef.current === key) return;
+    noReadGateSpokenRef.current = key;
+    const promptKey = noReadGateKey(gateResult.status);
+    void (async () => {
+      await speakText(getNoReadText(customerLang, promptKey), customerLang);
+      if (technicianLang !== customerLang) {
+        await speakText(getNoReadText(technicianLang, promptKey), technicianLang);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noReadMode, hasBothStatements, gateResult.status, customerLang, technicianLang, currentHash]);
+
+  // No-Read Mode auto-speech: ask for voice confirmation when the prompt opens.
+  useEffect(() => {
+    if (!noReadMode || !activeConsentPrompt) return;
+    if (noReadConsentSpokenRef.current === activeConsentPrompt.promptId) return;
+    noReadConsentSpokenRef.current = activeConsentPrompt.promptId;
+    const lang = activeConsentPrompt.party === 'technician' ? technicianLang : customerLang;
+    void speakText(getNoReadText(lang, 'confirmAsk'), lang);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noReadMode, activeConsentPrompt, customerLang, technicianLang]);
+
   function scrollToId(id: string) {
     try {
       document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1027,7 +1110,7 @@ export default function App() {
   const consentPartyLang = activeConsentPrompt?.party === 'technician' ? technicianLang : customerLang;
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${noReadMode ? ' no-read-mode' : ''}`}>
       <header className="hero">
         <div className="hero-top">
           <div className="brand">
@@ -1086,6 +1169,18 @@ export default function App() {
             }}
           >
             🎙 Dictate anywhere (Wispr Flow)
+          </button>
+          <button
+            type="button"
+            className={`btn ${noReadMode ? 'btn-saffron' : ''}`}
+            aria-pressed={noReadMode}
+            onClick={() => {
+              const next = !noReadMode;
+              setNoReadMode(next);
+              if (next) setResolutionMode('free');
+            }}
+          >
+            🔊 No-Read Mode {noReadMode ? 'ON' : '(voice + pictures)'}
           </button>
           <button type="button" className="btn" onClick={loadFrozenDemoSample}>
             Load Demo Sample
@@ -1296,6 +1391,14 @@ export default function App() {
                           <span className={`state-badge state-${effectiveState}`}>
                             {validRes ? 'RESOLVED → AGREED' : effectiveState}
                           </span>
+                          <button
+                            type="button"
+                            className="btn btn-saffron"
+                            aria-label={`Listen to ${comp.label} in both languages`}
+                            onClick={() => void listenToTerm(comp)}
+                          >
+                            🔊 Listen
+                          </button>
                           {!validRes && effectiveState !== 'AGREED' && (
                             <button
                               type="button"
@@ -1558,6 +1661,22 @@ export default function App() {
                   5. {getAgreementHeading(gateResult.canIssueVerifiedCard)} — Status: {gateResult.status}
                 </h2>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label="Hear gate status in both languages"
+                    onClick={() => {
+                      void (async () => {
+                        const key = noReadGateKey(gateResult.status);
+                        await speakText(getNoReadText(customerLang, key), customerLang);
+                        if (technicianLang !== customerLang) {
+                          await speakText(getNoReadText(technicianLang, key), technicianLang);
+                        }
+                      })();
+                    }}
+                  >
+                    🔊 Hear status
+                  </button>
                   {gateResult.canIssueVerifiedCard && (
                     <button type="button" className="btn" onClick={copyVerifiedJobCard}>
                       {copiedCard ? '✓ Copied' : 'Copy Job Card'}
@@ -1568,6 +1687,12 @@ export default function App() {
                   </span>
                 </div>
               </div>
+
+              {noReadMode && (
+                <div className="no-read-gate-visual" aria-hidden="true">
+                  {gateResult.canIssueVerifiedCard ? '✅' : gateResult.status === 'BLOCKED' ? '⛔' : '⚠️'}
+                </div>
+              )}
 
               {!gateResult.canIssueVerifiedCard ? (
                 <div>

@@ -20,6 +20,18 @@ In Indian home repair, nobody signs anything. The customer and the technician ag
 
 Same number. Opposite meaning. PakkaBol extracts both people's commitments, compares five critical terms with evidence quotes, speaks a neutral clarification in both languages, and keeps the **Verified Job Card locked** until every term genuinely agrees *and* both parties confirm the exact words.
 
+## Built for users who cannot read
+
+Most doorstep users can't use a text app — so PakkaBol must not require reading. **No-Read Mode** (hero toggle) makes the whole flow hearable:
+
+- **Listen + read together (best clarity):** every term always has a **🔊 Listen** button — the literate helper reads the evidence on screen while the other person taps and hears the *same* positions (amounts spoken in native words), state and question in their own language. No-Read Mode additionally auto-speaks results/questions/gate changes and hides text clutter, but tap-to-speak is never removed from normal read mode.
+- **Colour + shape, not paragraphs:** huge ✅ / ⛔ / ⚠️ gate visual, oversized state badges and buttons; explanations, quotes and fine print are hidden.
+- **Speak, don't type:** mic or Wispr Flow dictation for statements and resolutions; final confirmation is spoken yes/no in the pinned language (`consentBinder` rejects anything unclear).
+- **One literate helper, 30 seconds:** a family member or shopkeeper only sets the two languages. After that, the illiterate user only listens, speaks, and taps giant buttons.
+- **Offline-safe:** bundled TE/KN/HI intervention clips play the questions even with zero Wi-Fi or no TTS voice installed; on-screen text remains as fallback for the helper.
+
+Localized no-read lines live in `src/voice/noReadPrompts.ts` (en-IN · hi-IN · te-IN · kn-IN; Kannada marked `PENDING_NATIVE_REVIEW`).
+
 ## 60-second judge path
 
 1. Open the app → tap **▶ Run 90-second Guided Demo** (or load `?demo=1`). It plays the ₹1,500 trap, resolves all four mismatches, confirms by both parties, and unlocks the Verified Job Card.
@@ -37,6 +49,7 @@ Same number. Opposite meaning. PakkaBol extracts both people's commitments, comp
 | Resolution | Structured **Resolution Builder** (amount + basis + cap + parts toggles) that always produces gate-valid wording, with a live "gate-ready" preview — free dictation still available |
 | Voice consent | Final confirmation can be **spoken** ("yes / haan / అవును / ಹೌದು / हाँ") in each party's pinned language; unclear answers are rejected, never guessed |
 | Real audio | Genuine bundled clips (Kannada technician, Telugu customer, 15 localized intervention lines in TE/KN/HI) — the old 417-byte placeholder MP3 is gone |
+| No-Read Mode | Illiterate-first: auto-spoken results/questions/gate in both languages, per-term Listen, big ✅⛔⚠️ signals, voice-only confirmation path |
 | Sharing | WhatsApp share, native share sheet, copy, `.txt` download, print — only after VERIFIED |
 | History | Verified cards saved on-device and re-runnable |
 | Bug fixes | Stuck-intervention trap (invalid resolutions resurface), live-mic transcript duplication, danda (।) clause splitting, "explicit basis never downgraded by a parts-addon estimate", "not working" fault complaints |
@@ -73,7 +86,7 @@ docker compose up --build     # http://localhost:3000 — no .env, no keys
 ```bash
 npm install
 npm run dev                   # http://localhost:3000
-npm test                      # 171 tests: semantic, Indic, voice, adversarial, UI, workflow
+npm test                      # 175 tests: semantic, Indic, voice, adversarial, UI, workflow
 npm run build                 # typecheck + production build
 ```
 
@@ -95,4 +108,4 @@ Recommended browser: **Google Chrome / Edge** for live `te-IN` / `kn-IN` recogni
 
 ## Tests
 
-171 passing (156 pre-Round-3 suites preserved + 15 Round-3 upgrade tests covering Hindi, new trades, gallery fixtures, builder round-trips, intervention resurfacing, scripted voice consent and real clip files). CI runs `npm test && npm run build` on every push.
+175 passing (156 pre-Round-3 suites preserved + 15 Round-3 upgrade tests covering Hindi, new trades, gallery fixtures, builder round-trips, intervention resurfacing, scripted voice consent and real clip files). CI runs `npm test && npm run build` on every push.

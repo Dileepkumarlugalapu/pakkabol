@@ -282,6 +282,27 @@ body {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
+/* ---------- No-Read Mode (illiterate-first): sound + colour + size carry the meaning ---------- */
+.no-read-mode .gallery,
+.no-read-mode .explainer,
+.no-read-mode .stage-bar,
+.no-read-mode .app-footer,
+.no-read-mode .disclaimer,
+.no-read-mode .mic-hint,
+.no-read-mode .hero-note,
+.no-read-mode .term-reason,
+.no-read-mode .source-quote,
+.no-read-mode .extracted-tags,
+.no-read-mode .history-note { display: none; }
+
+.no-read-mode .term-row { font-size: 1.28rem; padding: 20px 18px; }
+.no-read-mode .state-badge { font-size: 1rem; padding: 8px 18px; }
+.no-read-mode .btn { min-height: 56px; font-size: 1.05rem; }
+.no-read-mode .party-header h2 { font-size: 1.4rem; }
+.no-read-mode .textarea { font-size: 1.15rem; min-height: 120px; }
+.no-read-mode .intervention-box .btn { min-height: 64px; }
+.no-read-gate-visual { text-align: center; font-size: 4.5rem; line-height: 1; margin: 10px 0 4px; }
+
 @media print {
   body * { visibility: hidden; }
   .jobcard-print-area, .jobcard-print-area * { visibility: visible; }
