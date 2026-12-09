@@ -1,55 +1,84 @@
-# PakkaBol — Round 3 Live Pitch & Demo Script (3:00 max)
+# PakkaBol — Round 3 Live Pitch & Demo Script (Wispr Flow-led, 3:00 max)
 
-**Setup (before judges arrive):** Chrome open at the app, mic allowed, Projector OFF. Run Voice Diagnostics once (bottom card) so mic/TTS readiness is visible. Keep Wispr Flow ready as the dictation layer.
+**Setup (before judges arrive):** Wispr Flow installed and tested on the presenting machine (know your shortcut, e.g. Fn / right Option). Chrome open at the app, mic allowed, Projector OFF. Run Voice Diagnostics once so readiness is visible. **Fallbacks ready but not shown unless needed:** PakkaBol's own browser mic, bundled clips, and the one-tap Guided Demo.
 
-## 0:00–0:20 — The hook (don't touch anything yet)
-
-> "Every day in India, a repair job turns into an argument — not because anyone is dishonest, but because *'₹1,500'* meant **total including parts** to the customer and **labour only** to the technician. Google Translate tells you what he said. **PakkaBol tells you what you both actually agreed** — and refuses to unlock the job card until you do."
-
-Point at the hero: gate pill LOCKED, score 0/5.
-
-## 0:20–1:05 — Guided demo (one tap)
-
-Tap **▶ Run 90-second Guided Demo**. Narrate over it briefly:
-
-- Step 1–2: both statements load; *"Same ₹1,500, opposite meaning — and notice the evidence quotes under every term. Nothing is guessed."*
-- Step 3: each term resolves live (price → parts → granite → extra work) with the gate-ready sentence shown.
-- Step 4: *"The card is still locked. It unlocks only when both people confirm the exact words."*
-
-End your line on: **"That ₹1,800 maximum, granite rule and ask-first rule — that's now a card you can WhatsApp the technician before a single screw is opened."** Show the share row.
-
-## 1:05–1:50 — The curveball judges can't break
-
-Load the **Gas Refill TE ↔ KN** gallery card. Press **Play customer clip (TE)** then **Play technician clip** — real audio plays, transcripts appear.
-
-> "Telugu customer, Kannada technician. ₹1,500 all-in versus ₹1,500 labour plus ₹800 gas. PakkaBol blocks it in both languages."
-
-Then type one curveball of your own (or invite a judge's): e.g. technician *"Actually ₹1,600 total including parts, I won't cut the granite, I'll ask before extra work."* Watch terms flip in real time. **Type a vague line** (*"we'll see"*) → watch it stay AMBIGUOUS, never AGREED.
-
-## 1:50–2:25 — Voice-first proof
-
-Hand the device over: press **Alt+1**, dictate a simple agreement in English (or Hindi), **Alt+2** for the reply with matching terms. Walk straight to section 5, tap **Hand to Customer → Confirm**, then **🎙 Speak my confirmation** and say *"yes"*. Do the same for the technician in their language if possible.
-
-> "Confirmation is spoken, forced-choice, and hash-bound. If you change one word afterwards, both confirmations die instantly — try it."
-
-(Edit the amount by ₹100 → gate re-locks. This is the moment judges remember.)
-
-## 2:25–2:50 — Why this wins
-
-> "Three things nobody else can click past: one, a **deterministic gate** — no LLM, no button can force VERIFIED. Two, **evidence for every term**, in both languages. Three, it runs **keyless, offline-safe, on one shared phone** at the doorstep — clips, Wispr Flow, or live mic."
-
-## 2:50–3:00 — Close
-
-> "PakkaBol: understand it before the repair starts. Same number should never mean two different jobs."
+**Core line to repeat:** *"Wispr Flow captures what India says. PakkaBol makes sure India actually agreed."*
 
 ---
 
+## 0:00–0:20 — The hook (don't touch anything yet)
+
+> "Every day in India, a repair job turns into an argument — not because anyone is dishonest, but because *'₹1,500'* meant **total including parts** to the customer and **labour only** to the technician. Google Translate tells you what he said. **PakkaBol tells you what you both actually agreed** — and refuses to unlock the job card until you do. Watch — I'll run this whole agreement by voice, with Wispr Flow."
+
+Click the customer box to show it's focused and waiting for dictation.
+
+## 0:20–0:50 — Customer speaks English via Wispr Flow
+
+Press Flow shortcut, click **Customer** box (`en-IN`), dictate:
+
+> *"Replace the leaking pipe. Don't cut the granite. Total ₹1,500 including parts. Ask me before any extra work."*
+
+Text appears via Flow. Tags under the box light up. Say:
+
+> "Flow turned speech into text in one second. But text alone is not agreement — now the other side."
+
+## 0:50–1:20 — Technician speaks Hindi via Wispr Flow
+
+Switch Flow's language to Hindi, click **Technician** box (`hi-IN`), dictate:
+
+> *"मैं पाइप बदलूँगा। ग्रेनाइट काटना पड़ेगा। पंद्रह सौ केवल लेबर है। पुर्ज़े अलग लगेंगे।"*
+
+Scroll to Comparison. Point at the badges:
+
+> "Same ₹1,500. PakkaBol blocks it on **price, parts, granite and extra-work** — quoting each person's exact words. Scope agrees; everything about money and damage does not. This is the argument, caught *before* it happens."
+
+## 1:20–1:45 — Read + tap-to-speak clarity (illiterate moment)
+
+Tap **🔊 Listen** on the Price term (hear both positions + the question in each language), then toggle **No-Read Mode** for 10 seconds:
+
+> "Most doorstep users cannot read. So: helper reads the screen, user taps Listen and hears the same thing in their own language. In No-Read Mode everything auto-speaks — states, questions, even 'Stop, do not start work yet.' Confirmation is spoken yes/no."
+
+Toggle No-Read back off.
+
+## 1:45–2:15 — Resolve by voice (Flow) + builder
+
+For the price term: switch resolution to **"Speak or type freely"**, click the resolution box, dictate via Flow:
+
+> *"₹1,800 maximum total including parts."*
+
+Tick both ack cards → **Save Resolved Term**. ("Gate-ready" preview confirms before saving.) Then tap through the builder for parts/granite/extra-work (or dictate each the same way if time allows): *"Parts included within ₹1,800 maximum"* · *"No granite cutting without separate customer approval"* · *"Prior customer approval required for any extra work."*
+
+> "Notice: PakkaBol would not even accept vague wording. The gate checks the sentence first — same protection for every term."
+
+## 2:15–2:40 — Voice confirmation (the trust moment)
+
+Tap **1. Hand to Customer → Confirm** → 🎙 **Speak my confirmation** → say *"Yes"*. Then technician: speak *"हाँ"* (or tap).
+
+> "Confirmation is spoken, forced-choice, and hash-bound. Change one word now and both confirmations die instantly — try me."
+
+(Only do the edit-demo if time; otherwise state it.)
+
+## 2:40–3:00 — Verified card + Wispr close
+
+Tap **Share on WhatsApp** / show the stamped card:
+
+> "Wispr Flow captured what India said. PakkaBol made sure India agreed — same words, same meaning, both languages, locked until it matched. Same number should never mean two different jobs."
+
+---
+
+## Backup ladder (never debug live)
+
+1. Flow shortcut/language fails → PakkaBol **Speak** buttons (browser mic), same words
+2. Mic permission fails → **Play customer/technician clip** (real TE/KN audio) or type
+3. Everything fails → **▶ Run 90-second Guided Demo** (or reload with `?demo=1`) and narrate over it
+4. Keep talking through every switch — judges forgive fallbacks, not silence
+
 ## Judge Q&A crib sheet
 
-- **"Isn't this just translation + an LLM?"** No LLM anywhere in the core. Extraction/comparison/gate are deterministic TypeScript, unit-tested (171 tests, incl. adversarial false-agreement traps). Same input → same verdict, every run.
-- **"What if both accept but one is lying?"** PakkaBol prevents *accidental* mismatch, it doesn't prove identity/intent — sequential spoken confirmation on one device, documented honestly. It's a clarity record, not a legal contract.
-- **"Offline?"** Core engine is fully local; live mic needs the browser's speech service (disclosed). Stage backups: real bundled TE/KN/HI clips + typed/Flow dictation work with zero Wi-Fi.
-- **"Most users can't read — how does this work for them?"** Turn on **No-Read Mode**: everything is auto-spoken in each person's language (states, question, gate, confirmation prompt), states become big ✅/⛔/⚠️ visuals, each term has a 🔊 Listen replay, and confirmation is spoken yes/no. A literate helper only sets the two languages (30 seconds); after that the user only listens, speaks, and taps giant buttons. Bundled TE/KN/HI clips keep it working offline.
-- **"Languages?"** en-IN, te-IN, kn-IN, hi-IN with script numerals and lexicon; trades from plumbing to AC/electrical with a generic repair-object parser.
-- **"Market?"** 100M+ Indian home repairs a year, mostly verbal, increasingly cross-language in metros — zero-key doorstep UX, WhatsApp-native output.
-- **"What breaks?"** Try us: type *"fix everything, we'll see"* — it stays AMBIGUOUS forever. Type *"₹1,500 total"* vs *"₹1,500 labour only"* — CONFLICT. Edit after VERIFIED — re-locks.
+- **"Did you integrate Wispr Flow's API?"** (honest) "Flow is the system dictation layer — it works in every PakkaBol field by design, which you just saw live. PakkaBol is the agreement layer on top: extraction, comparison, and a deterministic gate. Plus our own mic/clip fallbacks so the demo never breaks."
+- **"Isn't this translation + an LLM?"** No LLM in the core. Deterministic engine, 175 tests including adversarial false-agreement traps. Same input → same verdict.
+- **"Most users can't read?"** No-Read Mode + 🔊 Listen everywhere + spoken yes/no confirmation; helper only sets languages for 30 seconds.
+- **"What if transcription is wrong?"** Editable transcript, evidence quotes, and the gate rejects unclear wording — a Flow/browser mis-hearing can never silently become a false agreement.
+- **"Legal contract?"** No — a spoken-clarity record, documented honestly. It prevents misunderstandings; it doesn't fake identity.
+- **"Offline?"** Core engine local; bundled TE/KN/HI clips + typed/Flow paths work offline. Live browser mic needs the vendor speech service (disclosed in-app).
+- **"Why does this matter to Wispr?"** Flow owns voice capture; whoever owns *verified* voice agreements owns the trust layer for India's verbal economy — repairs today, khata, rentals and wage work next. *"Flow captures what India says. PakkaBol makes sure India agreed."*
