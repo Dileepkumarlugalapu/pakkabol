@@ -463,7 +463,20 @@ export default function App() {
   useEffect(() => {
     if (!gateResult.canIssueVerifiedCard || !verifiedCardText) return;
     setHistory((prev) => {
-      if (prev.some((e) => e.sessionHash === currentHash)) return prev;
+      const existingIdx = prev.findIndex((e) => e.sessionHash === currentHash);
+      if (existingIdx >= 0) {
+        // Already saved: only upgrade the demo flag if it changed (older entries may lack it).
+        if (prev[existingIdx].isDemoSampleMode === isDemoSampleMode) return prev;
+        const next = prev.map((e, i) =>
+          i === existingIdx ? { ...e, isDemoSampleMode } : e
+        );
+        try {
+          window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore storage errors
+        }
+        return next;
+      }
       const entry: HistoryEntry = {
         id: `${currentHash}-${Date.now()}`,
         sessionHash: currentHash,
@@ -474,6 +487,7 @@ export default function App() {
         technicianTranscript,
         resolutions,
         consents: invalidateStaleConsents(consentsRef.current, currentHash),
+        isDemoSampleMode,
         cardText: verifiedCardText,
       };
       const next = [entry, ...prev].slice(0, 10);
@@ -485,7 +499,7 @@ export default function App() {
       return next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gateResult.canIssueVerifiedCard, currentHash]);
+  }, [gateResult.canIssueVerifiedCard, currentHash, isDemoSampleMode]);
 
   // Stop all speech/recording when the app unmounts.
   useEffect(() => {
@@ -1152,7 +1166,7 @@ export default function App() {
     resolutionsRef.current = entry.resolutions ?? {};
     setResolutionTarget(null);
     setActiveScenarioId(null);
-    setIsDemoSampleMode(false);
+    setIsDemoSampleMode(Boolean(entry.isDemoSampleMode));
     setIsRecordedAudioMode(false);
     // Restore the stored hash-bound consents so a re-run of a verified job re-verifies
     // (invalidateStaleConsents in the confirmation memo drops anything stale).

@@ -91,7 +91,7 @@ For each drill: **Input → Expected result → Say this line → Fallback if it
 ### Drill 2 — Full Flow route (the main demo)
 - **Do:** Start Over → Customer `en-IN`: Flow-dictate *"Replace the leaking pipe. Don't cut the granite. Total ₹1,500 including parts. Ask me before any extra work."* → Technician selector `hi-IN`, switch Flow to Hindi, dictate *"मैं पाइप बदलूँगा। ग्रेनाइट काटना पड़ेगा। पंद्रह सौ केवल लेबर है। पुर्ज़े अलग लगेंगे। ज़रूरत पड़े तो बदल दूँगा।"*
 - **Expect:** Scope AGREED, other four `CONFLICT`, gate `BLOCKED`
-- **Then resolve:** free mode + Flow dictate *"₹1,800 maximum total including parts"* → tick both acks → Save. Dictate/builder the other three: *"Parts included within ₹1,800 maximum"* · *"No granite cutting without separate customer approval"* · *"Prior customer approval required for any extra work."*
+- **Then resolve:** free mode + Flow dictate *"₹1,800 maximum total including parts"* → tick both acks → Save. Dictate/builder the other three: *"Parts included within ₹1,800 maximum"* · *"No granite cutting without separate customer approval"* · *"Prior customer approval required for any extra work."* (Builder note: toggles seed from the technician's statement — e.g. it may start on "Labour only"; tap **Total incl. parts** + **Maximum ₹ cap** for the price term and always read the gate-ready preview sentence before saving.)
 - **Then confirm:** Hand to Customer → 🎙 Speak → *"Yes"* → Hand to Technician → *"हाँ"* (60-second prompt window — if it expires, tap the Hand button again)
 - **Expect:** `VERIFIED`, stamped card, share buttons appear
 - **Fallback:** any dictation fails → use PakkaBol **Speak** buttons with the same words; consent fails → tap **Yes, confirm these exact terms**

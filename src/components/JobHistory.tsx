@@ -13,6 +13,8 @@ export interface HistoryEntry {
   resolutions: Partial<Record<TermId, ResolutionRecord>>;
   /** Hash-bound consents at verification time, so "Re-run this job" can re-verify. */
   consents?: Partial<Record<Party, BoundConsentRecord>>;
+  /** Preserves the scripted-demo watermark on re-run for demo-origin cards. */
+  isDemoSampleMode?: boolean;
   cardText: string;
 }
 
