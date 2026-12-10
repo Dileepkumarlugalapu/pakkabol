@@ -1,6 +1,6 @@
 # PakkaBol — Round 3 Live Pitch & Demo Script (Wispr Flow-led, 3:00 max)
 
-**Setup (before judges arrive):** Wispr Flow installed and tested on the presenting machine (know your shortcut, e.g. Fn / right Option). Chrome open at the app, mic allowed, Projector OFF. Open **Voice Diagnostics**, run the 5-second mic test for your demo languages, and tick *Quality Passed* **only** if a clear transcript actually returned (it's a manual self-check label, not an automatic pass). **Fallbacks ready but not shown unless needed:** PakkaBol's own browser mic, bundled clips, and the one-tap Guided Demo.
+**Setup (before judges arrive):** App already running (see `docs/PRACTICE_GUIDE.md` — server start steps). Wispr Flow installed and tested on the presenting machine (know your shortcut, e.g. Fn / right Option). Chrome open at the app, mic allowed, Projector OFF. Open **Voice Diagnostics**, run the 5-second mic test for your demo languages, and tick *Quality Passed* **only** if a clear transcript actually returned (it's a manual self-check label, not an automatic pass). **Fallbacks ready but not shown unless needed:** PakkaBol's own browser mic, bundled clips, and the one-tap Guided Demo.
 
 **Core line to repeat:** *"Wispr Flow captures what India says. PakkaBol makes sure India actually agreed."*
 
@@ -46,7 +46,7 @@ For the price term: switch resolution to **"Speak or type freely"**, click the r
 
 > *"₹1,800 maximum total including parts."*
 
-Tick both ack cards → **Save Resolved Term**. ("Gate-ready" preview confirms before saving.) Then tap through the builder for parts/granite/extra-work (or dictate each the same way if time allows): *"Parts included within ₹1,800 maximum"* · *"No granite cutting without separate customer approval"* · *"Prior customer approval required for any extra work."*
+Tick both ack cards → **Save Resolved Term**. ("Gate-ready" preview confirms before saving.) Then stay in "Speak or type freely" and dictate each remaining term the same way — or switch back via the **Guided builder** toggle for tap inputs: *"Parts included within ₹1,800 maximum"* · *"No granite cutting without separate customer approval"* · *"Prior customer approval required for any extra work."*
 
 > "Notice: PakkaBol would not even accept vague wording. The gate checks the sentence first — same protection for every term."
 
@@ -76,7 +76,7 @@ Tap **Share on WhatsApp** / show the stamped card:
 ## Judge Q&A crib sheet
 
 - **"Did you integrate Wispr Flow's API?"** (honest) "Flow is the system dictation layer — it works in every PakkaBol field by design, which you just saw live. PakkaBol is the agreement layer on top: extraction, comparison, and a deterministic gate. Plus our own mic/clip fallbacks so the demo never breaks."
-- **"Isn't this translation + an LLM?"** No LLM in the core. Deterministic engine, 175 tests including adversarial false-agreement traps. Same input → same verdict.
+- **"Isn't this translation + an LLM?"** No LLM in the core. Deterministic engine, 189 tests including adversarial false-agreement traps. Same input → same verdict.
 - **"Most users can't read?"** No-Read Mode + 🔊 Listen everywhere + spoken yes/no confirmation; helper only sets languages for 30 seconds.
 - **"What if transcription is wrong?"** Editable transcript, evidence quotes, and the gate rejects unclear wording — a Flow/browser mis-hearing can never silently become a false agreement.
 - **"Legal contract?"** No — a spoken-clarity record, documented honestly. It prevents misunderstandings; it doesn't fake identity.
