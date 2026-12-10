@@ -116,7 +116,7 @@ body {
 .btn-record { background: #dc2626; color: #fff; border-color: #dc2626; animation: pulse-ring 1.2s ease-in-out infinite; }
 .btn-customer { background: var(--customer); color: #fff; border-color: var(--customer); }
 .btn-tech { background: var(--tech); color: #fff; border-color: var(--tech); }
-.btn-saffron { background: var(--saffron); border-color: var(--saffron); color: #fff; }
+.btn-saffron { background: var(--saffron); border-color: var(--saffron); color: #1c1206; }
 @keyframes pulse-ring { 0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); } 50% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); } }
 
 .pill {

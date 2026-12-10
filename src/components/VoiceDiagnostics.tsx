@@ -191,7 +191,7 @@ export function VoiceDiagnostics() {
                 row.lang === 'en-IN'
                   ? 'Primary'
                   : row.qualityPassed
-                    ? 'Verified Locally'
+                    ? 'Marked Passed'
                     : 'Experimental';
               return (
                 <div key={row.lang} className="term-row">

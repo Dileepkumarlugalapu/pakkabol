@@ -3,6 +3,8 @@ import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
+import { createConsentPrompt, submitConsentResponse } from '../src/engine/consentBinder';
+import { computeSessionHash } from '../src/engine/receiptGate';
 import {
   getNoReadText,
   NoReadPromptKey,
@@ -112,5 +114,70 @@ describe('No-Read Mode UI', () => {
     const visual = container.querySelector('.no-read-gate-visual');
     expect(visual).not.toBeNull();
     expect(visual?.textContent).toContain('⛔');
+  });
+
+  it('re-running a verified history job restores its consents and re-verifies', async () => {
+    const cText =
+      'Replace the leaking pipe. No granite cutting. Total ₹1,800 including parts. Prior approval required for extra work.';
+    const tText =
+      'Replace the leaking pipe. No granite cutting. Total ₹1,800 including parts. Will ask prior approval for extra work.';
+    const hash = computeSessionHash(cText, tText, {});
+    const custPrompt = createConsentPrompt({
+      promptId: 'hist-cust',
+      party: 'customer',
+      summaryHash: hash,
+      displayedBoundary: 'boundary',
+      questionText: 'Confirm?',
+      nowMs: 1000,
+    });
+    const custRes = submitConsentResponse({
+      activePrompt: custPrompt,
+      responsePromptId: 'hist-cust',
+      currentSummaryHash: hash,
+      rawResponse: 'Yes',
+      nowMs: 1000,
+    });
+    const techPrompt = createConsentPrompt({
+      promptId: 'hist-tech',
+      party: 'technician',
+      summaryHash: hash,
+      displayedBoundary: 'boundary',
+      questionText: 'Confirm?',
+      nowMs: 3000,
+    });
+    const techRes = submitConsentResponse({
+      activePrompt: techPrompt,
+      responsePromptId: 'hist-tech',
+      currentSummaryHash: hash,
+      rawResponse: 'Yes',
+      nowMs: 3000,
+    });
+    expect(custRes.record).toBeTruthy();
+    expect(techRes.record).toBeTruthy();
+    window.localStorage.setItem(
+      'pakkabol:history:v1',
+      JSON.stringify([
+        {
+          id: 'hist-1',
+          sessionHash: hash,
+          savedAtIso: new Date().toISOString(),
+          customerLang: 'en-IN',
+          technicianLang: 'en-IN',
+          customerTranscript: cText,
+          technicianTranscript: tText,
+          resolutions: {},
+          consents: { customer: custRes.record, technician: techRes.record },
+          cardText: 'PakkaBol Verified Card (en-IN ↔ en-IN)',
+        },
+      ])
+    );
+
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      findButtonByText(container, 'Re-run this job').click();
+    });
+    expect(container.textContent).toContain('5. Verified Job Card — Status: VERIFIED');
   });
 });

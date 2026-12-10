@@ -37,6 +37,10 @@ const AFFIRMATIVE_RE =
   /^(?:(?:yes|yeah|yep|correct|avunu|sare|sari|haan|ha|ok|okay)\b|ಹೌದು|ಸರಿ|అవును|సరే|हाँ|हां|ठीक\s+है|सही\s+है)/i;
 const NEGATIVE_RE =
   /\b(?:no|nope|change|wrong|not\s+correct|kaadu|ledu|vaddu|beda|illa|nahi)\b|కాదు|లేదు|వద్దు|ಇಲ್ಲ|ಬೇಡ|ಅಲ್ಲ|नहीं|गलत/i;
+// Deferral / uncertainty anywhere in the response means "not decided" — never a confirmation.
+// Checked BEFORE the affirmative prefix so "yes, not now" / "yes maybe" / "haan, ruko" are rejected.
+const UNCERTAIN_RE =
+  /\b(?:not\s+now|not\s+yet|maybe|perhaps|later|wait|hold\s+on|ruko|ruk\s+jao|baad\s+mein|abhi\s+nahi|abhi\s+nahin|kal|tomorrow|unsure|not\s+sure|think\s+about|let\s+me\s+(?:see|think)|hmm)\b|रुको|ठहरो|बाद\s+में|अभी\s+नहीं|తర్వాత|ఆగు|ಕಾಯಿ|ಈಗ\s+ಬೇಡ/i;
 
 export function createConsentPrompt(params: {
   promptId: string;
@@ -87,6 +91,9 @@ export function submitConsentResponse(params: {
   }
 
   const trimmed = rawResponse.trim();
+  if (UNCERTAIN_RE.test(trimmed)) {
+    return { accepted: false, reason: 'AMBIGUOUS_RESPONSE', record: null };
+  }
   if (NEGATIVE_RE.test(trimmed)) {
     return { accepted: false, reason: 'REJECTED_BY_PARTY', record: null };
   }

@@ -175,7 +175,8 @@ describe('Step 3: Pluggable Speech Adapters & Utterance Confidence Gate', () => 
       expect(getUserMediaSpy).not.toHaveBeenCalled();
       expect(speechRecSpy).not.toHaveBeenCalled();
       expect(results[0].sourceMode).toBe('recorded_audio');
-      expect(results[0].confidence).toBe(1.0);
+      expect(results[0].confidence).toBeNull();
+      expect(results[0].rawConfidences).toEqual([]);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -223,7 +224,12 @@ describe('Step 3: Pluggable Speech Adapters & Utterance Confidence Gate', () => 
 
     const catalog: VoiceCatalog = {
       getVoices: () => voices,
-      speak: (u) => spoken.push(u),
+      speak: (u) => {
+        spoken.push(u);
+        // Simulate a real browser finishing the utterance so serialized speak() resolves.
+        const utt = u as unknown as { onend?: (() => void) | null };
+        queueMicrotask(() => utt.onend?.());
+      },
       cancel: vi.fn(),
       addVoicesChangedListener: (cb) => {
         listenerHolder.cb = cb;

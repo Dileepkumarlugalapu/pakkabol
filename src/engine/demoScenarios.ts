@@ -5,7 +5,6 @@ export interface DemoScenario {
   title: string;
   customerTranscript: string;
   technicianTranscript: string;
-  sampleResolutionNote: string;
   customerLang?: string;
   technicianLang?: string;
   /** The trap this scenario demonstrates, shown on its gallery card. */
@@ -21,8 +20,6 @@ export const FROZEN_KITCHEN_PIPE_DEMO: DemoScenario = {
     "Replace the leaking pipe. Don't cut the granite. I want the total including parts under ₹1,500. Any extra work, ask me first.",
   technicianTranscript:
     "I can replace the pipe. Granite may need cutting. ₹1,500 is labour only, parts extra. If needed, I'll replace other fittings too.",
-  sampleResolutionNote:
-    'Agreed: ₹1,800 maximum including parts; no granite cutting without separate approval; extra work requires prior customer approval.',
   trapLabel: 'Same ₹1,500, opposite meaning — "total" vs "labour only"',
   demoResolutions: {
     price_boundary: '₹1,800 maximum total including parts',
@@ -42,8 +39,6 @@ export const SCENARIO_GALLERY: DemoScenario[] = [
     customerTranscript: 'గ్యాస్ రీఫిల్ కావాలి. మొత్తం వెయ్యి ఐదు వందలు, అన్ని కలిపి.',
     technicianTranscript:
       'ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ಒಂದು ಸಾವಿರದ ಐನೂರು ಲೇಬರ್ ಚಾರ್ಜ್. ಗ್ಯಾಸ್ ಬೇರೆ, ಎಂಟು ನೂರು ಆಗುತ್ತೆ.',
-    sampleResolutionNote:
-      'Agreed: ₹2,300 maximum total including gas; prior approval for any extra work.',
     trapLabel: '₹1,500 "all-in" (TE) vs ₹1,500 labour + ₹800 gas extra (KN)',
     demoResolutions: {
       price_boundary: '₹2,300 maximum total including parts',
@@ -58,8 +53,6 @@ export const SCENARIO_GALLERY: DemoScenario[] = [
     customerTranscript: 'Service the AC. Total ₹2,000 including gas and parts.',
     technicianTranscript:
       'I will service the AC. ₹2,000 is labour only. Gas and parts are extra, about ₹1,500.',
-    sampleResolutionNote:
-      'Agreed: ₹2,000 labour plus gas estimated ₹1,500, billed separately with prior approval.',
     trapLabel: 'AC trade: matching amount, conflicting coverage basis',
     demoResolutions: {
       price_boundary: '₹2,000 labour only, parts extra',
@@ -76,8 +69,6 @@ export const SCENARIO_GALLERY: DemoScenario[] = [
       'Fix the ceiling fan. Fan repair only. Total ₹800 including parts. Any extra work, ask me first.',
     technicianTranscript:
       'I will repair the fan for ₹800. If needed, I will also replace the wiring.',
-    sampleResolutionNote:
-      'Agreed: fan repair only for ₹800 total including parts; wiring needs prior approval.',
     trapLabel: 'Electrical trade: unilateral "if needed" wiring vs ask-first',
     demoResolutions: {
       price_boundary: '₹800 total including parts',
@@ -94,7 +85,6 @@ export const SCENARIO_GALLERY: DemoScenario[] = [
       'Fix everything in the kitchen. We will see after opening. About that much should be enough.',
     technicianTranscript:
       'I will handle everything. Decide after opening. Roughly similar cost.',
-    sampleResolutionNote: 'Vague language can never become AGREED — PakkaBol asks for specifics.',
     trapLabel: 'Vague scope + vague price must stay AMBIGUOUS, never auto-agreed',
   },
   {
@@ -104,7 +94,6 @@ export const SCENARIO_GALLERY: DemoScenario[] = [
       'Replace the leaking pipe. Total ₹1,500 including parts, actually make it ₹1,800 total including parts. No granite cutting. Ask me before any extra work.',
     technicianTranscript:
       'I will replace the leaking pipe for ₹1,800 total including parts. No granite cutting. I will ask before any extra work.',
-    sampleResolutionNote: 'Everything already agrees — both parties just confirm.',
     trapLabel: 'Spoken self-correction revokes the first number, then all terms agree',
     demoResolutions: {
       exclusions: 'No granite cutting',

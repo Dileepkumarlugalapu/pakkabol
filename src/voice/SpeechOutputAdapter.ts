@@ -132,6 +132,25 @@ async function defaultClipSizeVerifier(url: string): Promise<number | null> {
   }
 }
 
+/** Resolves when a media element ends/errors, or after a duration-based safety timeout. */
+function waitForMediaEnd(audio: HTMLAudioElement): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    audio.onended = finish;
+    audio.onerror = finish;
+    const estimatedMs =
+      Number.isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration * 1000 + 3000
+        : 20000;
+    setTimeout(finish, Math.min(estimatedMs, 45000));
+  });
+}
+
 export class BundledAudioAdapter implements SpeechOutputAdapter {
   private readonly bundledAudioMap: Partial<Record<SupportedVoiceLang, string>>;
   private readonly verifyClipSize: ClipSizeVerifier;
@@ -158,11 +177,27 @@ export class BundledAudioAdapter implements SpeechOutputAdapter {
     if (url && typeof Audio !== 'undefined') {
       const size = await this.verifyClipSize(url);
       if (size !== null && size >= 1024) {
+        // Stop any still-playing clip first so sequential spoken segments never overlap.
+        if (this.activeAudio) {
+          try {
+            this.activeAudio.pause();
+          } catch {
+            // Ignore pause failures on exotic media elements
+          }
+          this.activeAudio = null;
+        }
+        let audio: HTMLAudioElement | null = null;
         try {
-          this.activeAudio = new Audio(url);
-          await this.activeAudio.play();
+          audio = new Audio(url);
+          this.activeAudio = audio;
+          // Attach end handlers BEFORE play() so a fast-ending clip cannot be missed.
+          const endedPromise = waitForMediaEnd(audio);
+          await audio.play();
+          await endedPromise;
+          if (this.activeAudio === audio) this.activeAudio = null;
           return { usedFallback: true, voiceUnavailable: false, spokenText: text };
         } catch {
+          if (audio && this.activeAudio === audio) this.activeAudio = null;
           // Playback failed — surface visible screen fallback
         }
       }
@@ -221,7 +256,8 @@ export class BrowserTTSAdapter implements SpeechOutputAdapter {
       const clipRes = await this.fallback.speak(text, lang);
       return { ...clipRes, spokenText: expanded };
     }
-    this.catalog.cancel();
+    const catalog = this.catalog;
+    catalog.cancel();
     const utterance = new SpeechSynthesisUtterance(expanded);
     utterance.lang = lang;
     const matching = this.getInstalledVoicesFor(lang);
@@ -229,8 +265,21 @@ export class BrowserTTSAdapter implements SpeechOutputAdapter {
       utterance.voice = matching[0];
     }
     utterance.rate = 0.96;
-    this.catalog.speak(utterance);
-    return { usedFallback: false, voiceUnavailable: false, spokenText: expanded };
+    // Serialize playback: resolve only when this utterance ends (or a length-based
+    // safety timeout elapses), so sequential segments are never cancelled by the next call.
+    return new Promise<SpeechSpeakResult>((resolve) => {
+      let settled = false;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        resolve({ usedFallback: false, voiceUnavailable: !ok, spokenText: expanded });
+      };
+      utterance.onend = () => finish(true);
+      utterance.onerror = () => finish(false);
+      const timeoutMs = Math.min(45000, Math.max(4000, expanded.length * 220));
+      setTimeout(() => finish(true), timeoutMs);
+      catalog.speak(utterance);
+    });
   }
 
   stop(): void {

@@ -1,5 +1,7 @@
 # Phase 0 — Feasibility & Risk Challenge (`CP0`)
 
+> **Historical record (Nov 2026) — environment facts below are stale.** Current ground truth: Node 22 (`.nvmrc`), capability detection via `getSpeechCapabilities()` in `src/voice/speech.ts`, Docker verified healthy, 175+ tests. See README for current facts.
+
 **Date:** 2026-11-28  
 **Status:** PASS (GO to Phase 1 Core Engine Spike)  
 **Contract:** [PAKKA_BOL_EXECUTION_CONTRACT.md](../PAKKA_BOL_EXECUTION_CONTRACT.md)

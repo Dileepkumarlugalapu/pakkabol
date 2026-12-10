@@ -6,30 +6,6 @@ export interface SpeechCapabilities {
   browserHint: string;
 }
 
-interface SpeechRecognitionErrorEventLike extends Event {
-  error: string;
-  message?: string;
-}
-
-interface SpeechRecognitionAlternativeLike {
-  transcript: string;
-  confidence: number;
-}
-
-interface SpeechRecognitionResultLike {
-  isFinal: boolean;
-  length: number;
-  [index: number]: SpeechRecognitionAlternativeLike;
-}
-
-interface SpeechRecognitionEventLike extends Event {
-  resultIndex: number;
-  results: {
-    length: number;
-    [index: number]: SpeechRecognitionResultLike;
-  };
-}
-
 interface SpeechRecognitionLike extends EventTarget {
   lang: string;
   continuous: boolean;
@@ -37,8 +13,8 @@ interface SpeechRecognitionLike extends EventTarget {
   start(): void;
   stop(): void;
   abort(): void;
-  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
-  onerror: ((ev: SpeechRecognitionErrorEventLike) => void) | null;
+  onresult: ((ev: Event) => void) | null;
+  onerror: ((ev: Event) => void) | null;
   onend: (() => void) | null;
 }
 
@@ -58,8 +34,11 @@ export function getSpeechCapabilities(): SpeechCapabilities {
 
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
   const isFirefox = /Firefox/i.test(ua);
+  const isSafari = /Safari/i.test(ua) && !/Chrome|Chromium|CriOS|Edg\//i.test(ua);
   const browserHint = recognitionSupported
-    ? 'Browser speech recognition API detected. Requires microphone permission and internet access to browser speech service.'
+    ? isSafari
+      ? 'Safari speech recognition supports en-IN and hi-IN only (te-IN/kn-IN are denied). Use Chrome or Edge for Telugu/Kannada live voice, or use clips/dictation.'
+      : 'Browser speech recognition API detected. Requires microphone permission and internet access to browser speech service.'
     : isFirefox
       ? 'Firefox does not support Web Speech API recognition. Use Chrome or Edge for live voice capture, or edit/use labeled demo samples.'
       : 'Web Speech API is unavailable in this browser. Use Chrome or Edge for live voice capture, or edit/use labeled demo samples.';
@@ -89,71 +68,3 @@ export function mapSpeechError(errorCode: string): string {
   }
 }
 
-export interface VoiceSessionController {
-  start: () => void;
-  stop: () => void;
-}
-
-export function createVoiceSession(opts: {
-  lang: SpeechLanguage;
-  onTranscript: (finalText: string, interimText: string) => void;
-  onError: (friendlyMessage: string) => void;
-  onEnd: () => void;
-}): VoiceSessionController | null {
-  const Ctor = getSpeechCtor();
-  if (!Ctor) {
-    return null;
-  }
-
-  const recognition = new Ctor();
-  recognition.lang = opts.lang;
-  recognition.continuous = true;
-  recognition.interimResults = true;
-
-  let accumulatedFinal = '';
-
-  recognition.onresult = (event: SpeechRecognitionEventLike) => {
-    let interim = '';
-    for (let i = event.resultIndex; i < event.results.length; i += 1) {
-      const result = event.results[i];
-      const text = result[0]?.transcript ?? '';
-      if (result.isFinal) {
-        accumulatedFinal = `${accumulatedFinal} ${text}`.trim();
-      } else {
-        interim = `${interim} ${text}`.trim();
-      }
-    }
-    opts.onTranscript(accumulatedFinal, interim);
-  };
-
-  recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
-    opts.onError(mapSpeechError(event.error));
-  };
-
-  recognition.onend = () => {
-    opts.onEnd();
-  };
-
-  return {
-    start: () => {
-      accumulatedFinal = '';
-      recognition.start();
-    },
-    stop: () => {
-      recognition.stop();
-    },
-  };
-}
-
-export function speakNeutralIntervention(text: string, lang: SpeechLanguage): boolean {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    return false;
-  }
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = lang;
-  utterance.rate = 0.96;
-  utterance.pitch = 1.0;
-  window.speechSynthesis.speak(utterance);
-  return true;
-}

@@ -1,10 +1,6 @@
 import { hasIndicPriceContext } from './indicParser';
 
-export type AuditEventKind =
-  | 'REVOKED_VALUE'
-  | 'UNRESOLVED_REVISION'
-  | 'CONSENT_RECORDED'
-  | 'CONSENT_INVALIDATED';
+export type AuditEventKind = 'REVOKED_VALUE' | 'UNRESOLVED_REVISION';
 
 export interface AuditTrailEntry {
   kind: AuditEventKind;
@@ -24,7 +20,7 @@ export interface RevisionPassResult {
 }
 
 const CORRECTION_MARKERS =
-  '(?:no|sorry|actually|i\\s+mean|make\\s+it|instead|nahi|illa|alla|beda|kaadu|ledu|vaddu|correction)';
+  '(?:no|sorry|wait|actually|i\\s+mean|make\\s+it|instead|nahi|illa|alla|beda|kaadu|ledu|vaddu|correction)';
 
 const AMOUNT_TOKEN =
   '(?:₹|rs\\.?|inr)?\\s*(\\d{1,3}(?:,\\d{3})+|\\d{3,6})(?:\\s*(?:\\/-|rupees|rupaye|rs))?';
@@ -37,7 +33,7 @@ const REVOKED_PAIR_RE = new RegExp(
 
 // Only treat as dangling correction if the correction marker is at the end (or followed by a retraction phrase like "that was wrong")
 const DANGLING_CORRECTION_RE = new RegExp(
-  `(${AMOUNT_TOKEN})((?:(?!\\b\\d{3,6}\\b)[^.!?;।]){0,25}?\\b${CORRECTION_MARKERS}\\b(?:[.,…\\s—-]*|[,:\\s—-]+(?:that\\s+was\\s+wrong|cancel\\s+that|ignore\\s+that|never\\s+mind|galat\\s+tha|thappu|tappu)[.,…\\s—-]*))$`,
+  `(${AMOUNT_TOKEN})((?:(?!\\b\\d{3,6}\\b)[^.!?;।]){0,25}?\\b${CORRECTION_MARKERS}\\b(?:[.,…\\s—-]*|[,:\\s—-]+(?:that\\s+was\\s+wrong|cancel\\s+that|ignore\\s+that|never\\s+mind|galat\\s+tha|thappu|tappu|about\\s+that(?:\\s+much)?|forget\\s+(?:that|it)|scratch\\s+that|take\\s+that\\s+back)[.,…\\s—-]*))$`,
   'i'
 );
 

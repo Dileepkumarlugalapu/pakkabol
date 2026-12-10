@@ -23,6 +23,8 @@ const CLAUSE_SPLIT_RE =
 const AMBIGUOUS_PHRASES = [
   "we'll see",
   'we will see',
+  'well see',
+  'will see',
   "we'll decide after opening",
   'decide after opening',
   'do the usual',
@@ -232,7 +234,11 @@ function extractAmount(clauses: string[]): {
         const isVague =
           /\b(?:around|about|approx|approximately|roughly|lagbhag|estimate|may\s+cost|might\s+cost|could\s+cost|if\s+the\b)\b/i.test(
             clause
-          ) || CONDITIONAL_RE.test(clause);
+          ) ||
+          CONDITIONAL_RE.test(clause) ||
+          // A vague qualifier in the same clause ("₹1,500 total including parts we'll see")
+          // must keep the amount from ever becoming an explicit agreement.
+          findAmbiguousPhrase(clause) !== null;
         const isCap =
           /\b(?:max|maximum|under|within|at\s+most|not\s+(?:more\s+than|exceed)|should\s+not\s+exceed|se\s+zyada\s+nahi|se\s+kam)\b/i.test(
             clause
@@ -267,12 +273,19 @@ function extractAmount(clauses: string[]): {
   }
 
   const addonCandidates = candidates.filter((c) => c.isPartsAddon);
+  const lastAddon = addonCandidates[addonCandidates.length - 1];
+  const lastAddonIsVague =
+    lastAddon !== undefined &&
+    (/\b(?:around|about|approx|approximately|roughly|lagbhag|may\s+cost|might\s+cost|could\s+cost)\b/i.test(
+      lastAddon.clause
+    ) ||
+      findAmbiguousPhrase(lastAddon.clause) !== null);
   const partsEstimate: ExtractedField<number | null> =
     addonCandidates.length > 0
       ? {
-          value: addonCandidates[addonCandidates.length - 1].numeric,
-          confidence: 'explicit',
-          sourcePhrase: addonCandidates[addonCandidates.length - 1].clause,
+          value: lastAddon.numeric,
+          confidence: lastAddonIsVague ? 'conditional' : 'explicit',
+          sourcePhrase: lastAddon.clause,
         }
       : { value: null, confidence: 'missing', sourcePhrase: null };
 
@@ -296,8 +309,10 @@ function extractAmount(clauses: string[]): {
                 ? primaryAll[primaryAll.length - 1]
                 : candidates[0];
 
+    // A separate parts/gas addon next to ANY chosen price (even a stated total) makes the
+    // amount ambiguous: "₹2,000 total including parts. Gas extra, about ₹1,500" cannot be
+    // silently read as a firm ₹2,000 all-in agreement.
     const hasAmbiguousSeparateParts =
-      !chosen.isTotal &&
       candidates.some((c) => c.isPartsSeparateAddon) &&
       !/(?:\b(?:labour|labor)\b|ಲೇಬರ್)/i.test(chosen.clause);
 
@@ -431,6 +446,10 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   const repairSources: string[] = [];
   let hasExplicitRepair = false;
   let hasConditionalRepair = false;
+  // Per-tag tracking: a conditional item that was never also stated explicitly keeps
+  // the whole scope conditional (nothing conditional becomes an unconditional commitment).
+  const explicitRepairTags = new Set<string>();
+  const conditionalRepairTags = new Set<string>();
 
   const exclusions: string[] = [];
   const exclusionSources: string[] = [];
@@ -516,8 +535,10 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
           uniquePush(repairSources, clause);
           if (isConditional) {
             hasConditionalRepair = true;
+            conditionalRepairTags.add(target.tag);
           } else {
             hasExplicitRepair = true;
+            explicitRepairTags.add(target.tag);
           }
         }
       }
@@ -526,8 +547,10 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
         uniquePush(repairSources, clause);
         if (isConditional) {
           hasConditionalRepair = true;
+          conditionalRepairTags.add(genericTag);
         } else {
           hasExplicitRepair = true;
+          explicitRepairTags.add(genericTag);
         }
       }
     }
@@ -538,7 +561,9 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   const hasExplicitPartsNegation =
     /\b(?:no\s+parts|parts\s+(?:are\s+)?(?:not\s+included|unincluded|extra)|excluding\s+parts|without\s+parts)\b/i.test(
       trimmed
-    );
+    ) ||
+    // Indic negation included: पुर्जे शामिल नहीं / పార్ట్స్ లేవు / ಪಾರ್ಟ್ಸ್ ಇಲ್ಲ etc.
+    INDIC_PARTS_EXTRA_RE.test(trimmed);
   const hasEnclosingTotal =
     !hasExplicitPartsNegation &&
     amount.sourcePhrase !== null &&
@@ -683,13 +708,18 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
 
   // Ambiguity check
   const ambiguousHit = findAmbiguousPhrase(trimmed);
+  const hasUnconfirmedConditionalRepair = [...conditionalRepairTags].some(
+    (tag) => !explicitRepairTags.has(tag)
+  );
   const repairConfidence: ExtractedField<string[]>['confidence'] =
     repairItems.length > 0
-      ? hasExplicitRepair
-        ? 'explicit'
-        : hasConditionalRepair
-          ? 'conditional'
-          : 'explicit'
+      ? hasUnconfirmedConditionalRepair
+        ? 'conditional'
+        : hasExplicitRepair
+          ? 'explicit'
+          : hasConditionalRepair
+            ? 'conditional'
+            : 'explicit'
       : ambiguousHit
         ? 'ambiguous'
         : 'missing';

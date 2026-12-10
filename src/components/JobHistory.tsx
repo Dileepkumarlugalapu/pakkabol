@@ -1,4 +1,5 @@
-import { ResolutionRecord, TermId } from '../engine/schema';
+import type { BoundConsentRecord } from '../engine/consentBinder';
+import { Party, ResolutionRecord, TermId } from '../engine/schema';
 import { SupportedVoiceLang } from '../voice/SpeechInputAdapter';
 
 export interface HistoryEntry {
@@ -10,6 +11,8 @@ export interface HistoryEntry {
   customerTranscript: string;
   technicianTranscript: string;
   resolutions: Partial<Record<TermId, ResolutionRecord>>;
+  /** Hash-bound consents at verification time, so "Re-run this job" can re-verify. */
+  consents?: Partial<Record<Party, BoundConsentRecord>>;
   cardText: string;
 }
 

@@ -1,12 +1,14 @@
 # PakkaBol — Master Execution Contract & Autonomous Build Plan
 
-**Status:** FROZEN  
-**Deadline:** 2026-11-30 23:59 IST  
+**Status:** FROZEN (Round 1–2 scope) — superseded in part for Round 3, see below  
+**Deadline:** Superseded — Round 3 schedule (original: 2026-11-30)  
 **Submission Metadata:**
 - **Project Name:** PakkaBol
 - **Build Type:** Extension of Round 1 idea (judged purely on Round 2 prototype quality)
 - **Theme:** Livelihoods and small business *(confirm with human before final submit)*
-- **State:** Odisha *(confirm with human before final submit)*
+- **State:** Removed — launch is state-agnostic ("start locally")
+
+> **Round 3 Supersession (owner-approved, 2026-12-10):** The frozen scope below is superseded for Round 3 in exactly two respects: (1) a **user-initiated WhatsApp share link** (`wa.me`) for the verified card — no WhatsApp API or messaging integration, sharing only ever occurs on an explicit tap after VERIFIED; and (2) **trades beyond plumbing** (gas refill, AC, electrical, fans, appliances, carpentry, painting, generic repair objects). Every other frozen rule — deterministic Receipt Gate, no fake transcription, zero API keys, no auth/cloud/payments — remains in force.
 
 ---
 
@@ -24,7 +26,7 @@
   - `docker compose up --build` starts the app on its configured port with **zero API keys** and **no `.env` file**.
   - **300+ lines of genuine original code** (app, engine, voice, UI, tests—no filler).
   - **No fake transcription:** scripted inputs must be visibly labeled as demo samples.
-  - **Forbidden Scope:** Auth, profiles, cloud DB, WhatsApp, payments, marketplace, booking, legal contract generation, PDF exports, admin dashboards, multi-city, microservices, Kubernetes, MINI integration.
+  - **Forbidden Scope:** Auth, profiles, cloud DB, WhatsApp *(superseded for Round 3: user-initiated share link only — see Supersession above)*, payments, marketplace, booking, legal contract generation, PDF exports, admin dashboards, multi-city, microservices, Kubernetes, MINI integration.
 
 ---
 

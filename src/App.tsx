@@ -72,7 +72,7 @@ const LANG_OPTIONS: Array<{ value: SupportedVoiceLang; label: string }> = [
 const KN_TECHNICIAN_LINE =
   'ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ಒಂದು ಸಾವಿರದ ಐನೂರು ಲೇಬರ್ ಚಾರ್ಜ್. ಗ್ಯಾಸ್ ಬೇರೆ, ಎಂಟು ನೂರು ಆಗುತ್ತೆ.';
 const TE_CUSTOMER_LINE =
-  'గ్యಾಸ్ రీఫిల్ కావాలి. మొత్తం వెయ్యి ఐదు వందలు, అన్ని కలిపి.';
+  'గ్యాస్ రీఫిల్ కావాలి. మొత్తం వెయ్యి ఐదు వందలు, అన్ని కలిపి.';
 
 function loadHistory(): HistoryEntry[] {
   if (typeof window === 'undefined' || !window.localStorage) return [];
@@ -111,7 +111,15 @@ interface PartyPanelProps {
 
 function PartyPanel(props: PartyPanelProps) {
   return (
-    <div className={`card ${props.accentClass}`}>
+    <div
+      className={`card ${props.accentClass}`}
+      onClick={(e) => {
+        // Clicking anywhere on the card focuses its transcript box (ready for dictation),
+        // except when the click lands on an interactive control.
+        if ((e.target as HTMLElement).closest('button, select, a')) return;
+        document.getElementById(props.textareaId)?.focus();
+      }}
+    >
       <div className="party-header">
         <h2>{props.heading}</h2>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -183,6 +191,7 @@ export default function App() {
   const [isRecordedAudioMode, setIsRecordedAudioMode] = useState(false);
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
   const [isSynthesisedClip, setIsSynthesisedClip] = useState(false);
+  const [recordedParty, setRecordedParty] = useState<Party | null>(null);
   const [isProjectorView, setIsProjectorView] = useState(false);
   const [noReadMode, setNoReadMode] = useState(false);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
@@ -297,13 +306,12 @@ export default function App() {
     [customerTranscript, technicianTranscript, comparisons, resolutions, confirmation]
   );
 
-  const verifiedCardText = useMemo(
-    () =>
-      gateResult.canIssueVerifiedCard
-        ? buildBilingualJobCard({ comparisons, resolutions, customerLang, technicianLang })
-        : null,
-    [gateResult.canIssueVerifiedCard, comparisons, resolutions, customerLang, technicianLang]
-  );
+  const verifiedCardText = useMemo(() => {
+    if (!gateResult.canIssueVerifiedCard) return null;
+    const base = buildBilingualJobCard({ comparisons, resolutions, customerLang, technicianLang });
+    // Scripted/demo-origin cards are watermarked so a shared card can never masquerade as a real agreement.
+    return isDemoSampleMode ? `${base}\n[Scripted demo — not a real customer agreement]` : base;
+  }, [gateResult.canIssueVerifiedCard, comparisons, resolutions, customerLang, technicianLang, isDemoSampleMode]);
 
   function isValidResolution(comp: TermComparison): boolean {
     return isResolutionValidForComparison(comp, resolutions[comp.termId], resolutions);
@@ -382,37 +390,67 @@ export default function App() {
     : false;
 
   // Sync builder defaults whenever the targeted term changes.
+  // Seed from already-saved resolutions first (e.g. parts builder inherits the agreed
+  // ₹1,800 price), so the builder can never resurrect a superseded source amount.
   useEffect(() => {
     if (!targetComp) return;
     const cust = customerCommitments;
     const tech = technicianCommitments;
-    setBAmount(String(tech.price.amount.value ?? cust.price.amount.value ?? ''));
+    const savedOwn = resolutions[targetComp.termId]
+      ? extractCommitments('customer', resolutions[targetComp.termId]!.resolvedSummary)
+      : null;
+    const savedPrice = resolutions.price_boundary
+      ? extractCommitments('customer', resolutions.price_boundary.resolvedSummary)
+      : null;
+    setBAmount(
+      String(
+        savedOwn?.price.amount.value ??
+          savedPrice?.price.amount.value ??
+          tech.price.amount.value ??
+          cust.price.amount.value ??
+          ''
+      )
+    );
+    const savedBasis = savedOwn?.price.basis.value;
     const basis =
-      tech.price.basis.value !== 'unknown' && tech.price.basis.value !== 'estimate'
-        ? tech.price.basis.value
-        : cust.price.basis.value !== 'unknown' && cust.price.basis.value !== 'estimate'
-          ? cust.price.basis.value
-          : 'total';
+      savedBasis === 'total' || savedBasis === 'labour_only'
+        ? savedBasis
+        : tech.price.basis.value !== 'unknown' && tech.price.basis.value !== 'estimate'
+          ? tech.price.basis.value
+          : cust.price.basis.value !== 'unknown' && cust.price.basis.value !== 'estimate'
+            ? cust.price.basis.value
+            : 'total';
     setBBasis(basis === 'labour_only' ? 'labour_only' : 'total');
-    setBCap(Boolean(cust.price.isCap.value || tech.price.isCap.value));
+    setBCap(Boolean(savedOwn?.price.isCap.value ?? (cust.price.isCap.value || tech.price.isCap.value)));
     setBPartsIncluded(
-      tech.price.partsIncluded.value ?? cust.price.partsIncluded.value ?? true
+      savedOwn?.price.partsIncluded.value ??
+        savedPrice?.price.partsIncluded.value ??
+        tech.price.partsIncluded.value ??
+        cust.price.partsIncluded.value ??
+        true
     );
     setBPartsEstimate(
-      String(tech.price.partsEstimate?.value ?? cust.price.partsEstimate?.value ?? '')
+      String(
+        savedOwn?.price.partsEstimate?.value ??
+          tech.price.partsEstimate?.value ??
+          cust.price.partsEstimate?.value ??
+          ''
+      )
     );
-    setBPriorApproval(true);
+    setBPriorApproval(savedOwn?.extraWork.priorApprovalRequired.value ?? true);
     const scenario = SCENARIO_GALLERY.find((s) => s.id === activeScenarioId);
     if (targetComp.termId === 'exclusions') {
       setBFreeText(
-        scenario?.demoResolutions?.exclusions ??
+        savedOwn?.rawTranscript ??
+          scenario?.demoResolutions?.exclusions ??
           (targetComp.customerPosition.toLowerCase().includes('granite')
             ? 'No granite cutting without separate customer approval'
             : 'No exclusions: standard work only')
       );
     } else if (targetComp.termId === 'repair_scope') {
       setBFreeText(
-        scenario?.demoResolutions?.repair_scope ??
+        savedOwn?.rawTranscript ??
+          scenario?.demoResolutions?.repair_scope ??
           (cust.work.repairItems.value.length
             ? `Repair: ${cust.work.repairItems.value.map((s) => s.replace(/_/g, ' ')).join(', ')}`
             : '')
@@ -435,6 +473,7 @@ export default function App() {
         customerTranscript,
         technicianTranscript,
         resolutions,
+        consents: invalidateStaleConsents(consentsRef.current, currentHash),
         cardText: verifiedCardText,
       };
       const next = [entry, ...prev].slice(0, 10);
@@ -447,6 +486,15 @@ export default function App() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gateResult.canIssueVerifiedCard, currentHash]);
+
+  // Stop all speech/recording when the app unmounts.
+  useEffect(() => {
+    return () => {
+      guidedTokenRef.current += 1;
+      voiceRef.current?.stop();
+      ttsRef.current?.stop();
+    };
+  }, []);
 
   useEffect(() => {
     if (pendingRecovery) return;
@@ -479,6 +527,9 @@ export default function App() {
   function updateCustomerTranscript(next: string, fromDemo = false) {
     setCustomerTranscript(next);
     if (!fromDemo) setIsDemoSampleMode(false);
+    // Any manual edit invalidates guided-demo narration (it may no longer match the gate).
+    setGuidedCaption(null);
+    setGuidedStepLabel(null);
     invalidateConfirmations();
   }
 
@@ -486,6 +537,8 @@ export default function App() {
     setTechnicianTranscript(next);
     if (!fromDemo) setIsDemoSampleMode(false);
     if (!fromRecorded) setIsRecordedAudioMode(false);
+    setGuidedCaption(null);
+    setGuidedStepLabel(null);
     invalidateConfirmations();
   }
 
@@ -611,7 +664,12 @@ export default function App() {
       if (!e.altKey) return;
       if (e.key === '1') { e.preventDefault(); startVoiceFor('customer'); }
       if (e.key === '2') { e.preventDefault(); startVoiceFor('technician'); }
-      if (e.key === '3' && hasBothStatements) { e.preventDefault(); startVoiceFor('resolution'); }
+      if (e.key === '3' && hasBothStatements) {
+        e.preventDefault();
+        // Voice resolution writes to the free-text draft — switch modes first so Alt+3 is never dead in builder mode.
+        setResolutionMode('free');
+        startVoiceFor('resolution');
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -652,6 +710,7 @@ export default function App() {
     adapter.start(
       (result) => {
         setRecordedAudioUrl(audioUrl);
+        setRecordedParty(party);
         setIsSynthesisedClip(synthesised);
         setIsRecordedAudioMode(true);
         if (party === 'technician') updateTechnicianTranscript(result.transcript, false, true);
@@ -716,7 +775,6 @@ export default function App() {
       technicianLang: scenario.technicianLang,
       customerTranscript: scenario.customerTranscript,
       technicianTranscript: scenario.technicianTranscript,
-      sampleResolutionNote: '',
     });
   }
 
@@ -971,7 +1029,7 @@ export default function App() {
 
       setGuidedStepLabel('Step 4 of 4 · Confirm & verify');
       setGuidedCaption(
-        'Every term now agrees. One thing remains: both people confirm the exact words — by voice in their own language, or by tap. Try speaking your confirmation!'
+        'Every term now agrees. One thing remains: both people confirm the exact words. In this guided demo both confirmations are simulated — in a real job, each person speaks their own yes (try the 🎙 Speak confirmation buttons after the demo!).'
       );
       scrollToId('receipt-section');
       if (!(await alive(1800))) return;
@@ -1063,7 +1121,8 @@ export default function App() {
     a.href = url;
     a.download = 'pakkabol-verified-job-card.txt';
     a.click();
-    URL.revokeObjectURL(url);
+    // Defer revocation briefly so the browser reliably starts the download first.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async function shareJobCard() {
@@ -1073,8 +1132,10 @@ export default function App() {
       try {
         await nav.share({ title: 'PakkaBol Verified Job Card', text: verifiedCardText });
         return;
-      } catch {
-        // Share dismissed/unavailable — fall through to copy.
+      } catch (err) {
+        // User cancelling the share sheet must never silently copy to the clipboard.
+        if (err instanceof Error && err.name === 'AbortError') return;
+        // Share genuinely unavailable — fall through to copy.
       }
     }
     copyVerifiedJobCard();
@@ -1093,7 +1154,11 @@ export default function App() {
     setActiveScenarioId(null);
     setIsDemoSampleMode(false);
     setIsRecordedAudioMode(false);
-    invalidateConfirmations();
+    // Restore the stored hash-bound consents so a re-run of a verified job re-verifies
+    // (invalidateStaleConsents in the confirmation memo drops anything stale).
+    const restoredConsents = entry.consents ?? {};
+    consentsRef.current = restoredConsents;
+    setConsents(restoredConsents);
     scrollToId('parties-section');
   }
 
@@ -1155,11 +1220,11 @@ export default function App() {
           {isDemoSampleMode && <span className="pill pill-demo">Demo Sample (Scripted — Not Live Mic)</span>}
           {isRecordedAudioMode && (
             <span className="pill pill-demo" data-testid="recorded-audio-badge">
-              {getRecordedModeBadge(recordedAudioUrl, isSynthesisedClip)}
+              {getRecordedModeBadge(recordedAudioUrl, isSynthesisedClip, undefined, recordedParty ?? 'technician')}
             </span>
           )}
           <button type="button" className="btn btn-saffron" onClick={() => void runGuidedDemo()} disabled={guidedRunning}>
-            ▶ Run 90-second Guided Demo
+            ▶ Run Guided Demo
           </button>
           <button
             type="button"
@@ -1177,7 +1242,13 @@ export default function App() {
             onClick={() => {
               const next = !noReadMode;
               setNoReadMode(next);
-              if (next) setResolutionMode('free');
+              if (next) {
+                setResolutionMode('free');
+                // Re-announce on every activation: clear the spoken-once guards.
+                noReadTermSpokenRef.current = '';
+                noReadGateSpokenRef.current = '';
+                noReadConsentSpokenRef.current = null;
+              }
             }}
           >
             🔊 No-Read Mode {noReadMode ? 'ON' : '(voice + pictures)'}

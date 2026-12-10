@@ -234,14 +234,16 @@ export const MIN_VALID_CLIP_BYTES = 1024;
 export function getRecordedModeBadge(
   audioUrl: string | null | undefined,
   isSynthesised = false,
-  audioByteSize?: number | null
+  audioByteSize?: number | null,
+  party: Party = 'technician'
 ): string {
   if (!audioUrl || (typeof audioByteSize === 'number' && audioByteSize < MIN_VALID_CLIP_BYTES)) {
     return 'Deterministic sample';
   }
+  const who = party === 'customer' ? 'customer' : 'technician';
   return isSynthesised
-    ? 'Synthesised technician voice · live extraction and verification'
-    : 'Recorded technician audio · live extraction and verification';
+    ? `Synthesised ${who} voice · live extraction and verification`
+    : `Recorded ${who} audio · live extraction and verification`;
 }
 
 export class RecordedAudioAdapter implements SpeechInputAdapter {
@@ -278,8 +280,9 @@ export class RecordedAudioAdapter implements SpeechInputAdapter {
     onResult({
       transcript: this.config.verifiedTranscript,
       interimTranscript: '',
-      confidence: 1.0,
-      rawConfidences: [1.0],
+      // A canned/synthesised transcript has no recognizer confidence — never fabricate 1.0.
+      confidence: null,
+      rawConfidences: [],
       sourceMode: 'recorded_audio',
       lowConfidenceAmount: null,
       lowConfidencePrompt: null,

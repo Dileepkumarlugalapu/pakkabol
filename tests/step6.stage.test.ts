@@ -74,7 +74,14 @@ describe('Step 6: One-Tap Stage Backups & Bundled TTS Clip Guard', () => {
     vi.stubGlobal(
       'Audio',
       class {
-        play = playSpy;
+        onended: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        duration = Number.NaN;
+        play = async () => {
+          await playSpy();
+          // Simulate a real element reaching the end so serialized speak() resolves.
+          queueMicrotask(() => this.onended?.());
+        };
         pause = vi.fn();
       }
     );

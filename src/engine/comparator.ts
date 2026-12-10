@@ -285,6 +285,22 @@ function comparePriceBoundary(c: PartyCommitments, t: PartyCommitments): TermCom
     };
   }
 
+  // A maximum cap vs a fixed price conflicts even when the coverage basis is unstated —
+  // this check must run before the unknown-basis labour equivalence shortcut below.
+  if (c.price.isCap.value !== t.price.isCap.value) {
+    return {
+      termId: 'price_boundary',
+      label: 'Price & Coverage Boundary',
+      critical: true,
+      state: 'CONFLICT',
+      customerPosition: cLabel,
+      technicianPosition: tLabel,
+      customerSource: c.price.isCap.sourcePhrase ?? c.price.amount.sourcePhrase,
+      technicianSource: t.price.isCap.sourcePhrase ?? t.price.amount.sourcePhrase,
+      reason: `One party stated a maximum cap while the other stated a fixed total for ₹${cAmt}.`,
+    };
+  }
+
   if (cBasis === 'unknown' || tBasis === 'unknown') {
     if (compareNormalizedLabourClaims(c, t) === 'equivalent') {
       return {
@@ -312,20 +328,6 @@ function comparePriceBoundary(c: PartyCommitments, t: PartyCommitments): TermCom
     };
   }
 
-  if (c.price.isCap.value !== t.price.isCap.value) {
-    return {
-      termId: 'price_boundary',
-      label: 'Price & Coverage Boundary',
-      critical: true,
-      state: 'CONFLICT',
-      customerPosition: cLabel,
-      technicianPosition: tLabel,
-      customerSource: c.price.isCap.sourcePhrase ?? c.price.amount.sourcePhrase,
-      technicianSource: t.price.isCap.sourcePhrase ?? t.price.amount.sourcePhrase,
-      reason: `One party stated a maximum cap while the other stated a fixed total for ₹${cAmt}.`,
-    };
-  }
-
   return {
     termId: 'price_boundary',
     label: 'Price & Coverage Boundary',
@@ -346,6 +348,23 @@ function comparePartsCoverage(c: PartyCommitments, t: PartyCommitments): TermCom
   const fmt = (v: boolean | null) =>
     v === true ? 'Parts included' : v === false ? 'Parts extra / excluded' : 'Not stated';
 
+  if (
+    c.price.partsIncluded.confidence === 'ambiguous' ||
+    t.price.partsIncluded.confidence === 'ambiguous'
+  ) {
+    return {
+      termId: 'parts_coverage',
+      label: 'Parts Inclusion',
+      critical: true,
+      state: 'AMBIGUOUS',
+      customerPosition: fmt(cParts),
+      technicianPosition: fmt(tParts),
+      customerSource: c.price.partsIncluded.sourcePhrase,
+      technicianSource: t.price.partsIncluded.sourcePhrase,
+      reason: 'Parts coverage statement is ambiguous and must be clarified.',
+    };
+  }
+
   if (cParts !== null && tParts !== null) {
     if (cParts !== tParts) {
       return {
@@ -362,6 +381,39 @@ function comparePartsCoverage(c: PartyCommitments, t: PartyCommitments): TermCom
     }
     const cEst = c.price.partsEstimate?.value ?? null;
     const tEst = t.price.partsEstimate?.value ?? null;
+    // An estimate heard by only one side (e.g. "gas extra, about ₹1,500" against a plain
+    // total) has not been mutually confirmed — never count it as agreement.
+    if ((cEst !== null) !== (tEst !== null)) {
+      return {
+        termId: 'parts_coverage',
+        label: 'Parts Inclusion',
+        critical: true,
+        state: 'UNCONFIRMED',
+        customerPosition: cEst !== null ? `${fmt(cParts)} (est. ₹${cEst})` : fmt(cParts),
+        technicianPosition: tEst !== null ? `${fmt(tParts)} (est. ₹${tEst})` : fmt(tParts),
+        customerSource: c.price.partsEstimate?.sourcePhrase ?? c.price.partsIncluded.sourcePhrase,
+        technicianSource: t.price.partsEstimate?.sourcePhrase ?? t.price.partsIncluded.sourcePhrase,
+        reason: 'A parts estimate was stated by only one party and is not confirmed by both.',
+      };
+    }
+    if (
+      cEst !== null &&
+      tEst !== null &&
+      (c.price.partsEstimate?.confidence === 'ambiguous' ||
+        t.price.partsEstimate?.confidence === 'ambiguous')
+    ) {
+      return {
+        termId: 'parts_coverage',
+        label: 'Parts Inclusion',
+        critical: true,
+        state: 'AMBIGUOUS',
+        customerPosition: `${fmt(cParts)} (est. ₹${cEst})`,
+        technicianPosition: `${fmt(tParts)} (est. ₹${tEst})`,
+        customerSource: c.price.partsEstimate?.sourcePhrase ?? c.price.partsIncluded.sourcePhrase,
+        technicianSource: t.price.partsEstimate?.sourcePhrase ?? t.price.partsIncluded.sourcePhrase,
+        reason: 'Parts estimate is vague or ambiguous.',
+      };
+    }
     if (cEst !== null && tEst !== null && cEst !== tEst) {
       return {
         termId: 'parts_coverage',
@@ -405,6 +457,30 @@ function compareExtraWork(c: PartyCommitments, t: PartyCommitments): TermCompari
   const cPrior = c.extraWork.priorApprovalRequired.value;
   const tUnilateral = t.extraWork.unilateralExtraWork.value;
   const tPrior = t.extraWork.priorApprovalRequired.value;
+
+  if (
+    c.extraWork.priorApprovalRequired.confidence === 'ambiguous' ||
+    t.extraWork.priorApprovalRequired.confidence === 'ambiguous' ||
+    t.extraWork.unilateralExtraWork.confidence === 'ambiguous'
+  ) {
+    return {
+      termId: 'extra_work_auth',
+      label: 'Extra-Work Authorization',
+      critical: true,
+      state: 'AMBIGUOUS',
+      customerPosition: cPrior === true ? 'Prior approval required' : 'Not stated',
+      technicianPosition:
+        tPrior === true
+          ? 'Will ask prior approval'
+          : tUnilateral === true
+            ? 'May do extra work if needed'
+            : 'Not stated',
+      customerSource: c.extraWork.priorApprovalRequired.sourcePhrase,
+      technicianSource:
+        t.extraWork.unilateralExtraWork.sourcePhrase ?? t.extraWork.priorApprovalRequired.sourcePhrase,
+      reason: 'Extra-work authorization statement is ambiguous.',
+    };
+  }
 
   const cPos = cPrior === true ? 'Prior approval required' : 'Not stated';
   const tPos =

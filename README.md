@@ -34,7 +34,7 @@ Localized no-read lines live in `src/voice/noReadPrompts.ts` (en-IN · hi-IN · 
 
 ## 60-second judge path
 
-1. Open the app → tap **▶ Run 90-second Guided Demo** (or load `?demo=1`). It plays the ₹1,500 trap, resolves all four mismatches, confirms by both parties, and unlocks the Verified Job Card.
+1. Open the app → tap **▶ Run Guided Demo** (or load `?demo=1`). It plays the ₹1,500 trap, resolves all four mismatches, confirms by both parties (simulated in guided mode, labelled as such), and unlocks the Verified Job Card.
 2. Pick any other card in the **Scenario Gallery** (AC service, ceiling fan, vague job, self-correction…), then edit a word and watch the gate re-lock.
 3. Use **Projector** mode for the room, or press `Alt+1 / Alt+2 / Alt+3` and speak hands-free. Works with **Wispr Flow** dictation into any box.
 
@@ -42,7 +42,7 @@ Localized no-read lines live in `src/voice/noReadPrompts.ts` (en-IN · hi-IN · 
 
 | Area | Upgrade |
 | --- | --- |
-| Guided demo | One-tap narrated 90-second run to VERIFIED (`?demo=1` autostarts) |
+| Guided demo | One-tap narrated run to VERIFIED (`?demo=1` autostarts); demo-origin cards are watermarked "Scripted demo" |
 | Scenario gallery | 6 labelled traps across plumbing, gas refill, AC, electrical, vague and self-correction jobs |
 | Trades | AC, fans, electrical, appliances, pumps, carpentry, painting, purifiers… plus a generic repair-object parser ("fix the terrace swing chain", "motor kharab hai", "washing machine is not working") |
 | Hindi | Full Devanagari support: numerals (पंद्रह सौ = ₹1,500), parts/labour/approval lexicon, TTS number words |
@@ -86,7 +86,7 @@ docker compose up --build     # http://localhost:3000 — no .env, no keys
 ```bash
 npm install
 npm run dev                   # http://localhost:3000
-npm test                      # 175 tests: semantic, Indic, voice, adversarial, UI, workflow
+npm test                      # 189 tests: semantic, Indic, voice, adversarial, UI, workflow
 npm run build                 # typecheck + production build
 ```
 
@@ -108,4 +108,4 @@ Recommended browser: **Google Chrome / Edge** for live `te-IN` / `kn-IN` recogni
 
 ## Tests
 
-175 passing (156 pre-Round-3 suites preserved + 15 Round-3 upgrade tests covering Hindi, new trades, gallery fixtures, builder round-trips, intervention resurfacing, scripted voice consent and real clip files). CI runs `npm test && npm run build` on every push.
+189 passing (156 pre-Round-3 suites preserved + 15 Round-3 upgrade tests covering Hindi, new trades, gallery fixtures, builder round-trips, intervention resurfacing, scripted voice consent and real clip files + 4 No-Read Mode tests + 13 audit-regression tests covering the false-VERIFIED hardening + 1 history re-verify test). CI runs `npm test && npm run build` on every push (Node 22).

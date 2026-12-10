@@ -1,8 +1,6 @@
 import { allLocalizedInterventions } from './bilingualIntervention';
 import { SupportedVoiceLang } from './SpeechInputAdapter';
 
-export type StageInputLayer = 'live_mic' | 'recorded_clip' | 'offline_typed';
-
 export interface StageBackupScenario {
   id: 'stage_conflict_1500' | 'stage_liveness_1600';
   label: string;
