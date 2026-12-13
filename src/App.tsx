@@ -1202,7 +1202,8 @@ export default function App() {
     setResolutions({});
     resolutionsRef.current = {};
     setResolutionDraft('');
-    setResolutionMode('builder');
+    // No-Read Mode is voice-first: loading a scenario must keep the dictate-freely path.
+    setResolutionMode(noReadMode ? 'free' : 'builder');
     setResolutionTarget(null);
     setResCustomerAck(false);
     setResTechAck(false);
