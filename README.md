@@ -99,6 +99,17 @@ Recommended browser: **Google Chrome / Edge** for live `te-IN` / `kn-IN` recogni
 - Confirmation is sequential on one shared device — a spoken-clarity record, **not** a legal contract and not identity proof.
 - Bundled clips are clearly labelled synthesised system voices.
 
+### What we don't have yet — and what support unlocks
+
+| Gap today | Mitigation already in the product | With Wispr/Scaler/pilot support | How it evolves |
+| --- | --- | --- | --- |
+| No field user evidence yet (no interviewed households/technicians) | Dispute patterns modelled from real billing-argument shapes; pilot measurement plan in the deck | Pilot access via hardware shops/RWAs + mentor intros; consented field recordings | Measure dispute frequency, trust, repeat use; tune phrases from real speech |
+| Live speech accuracy in noisy homes unmeasured | Editable transcripts, evidence quotes, gate rejects unclear wording, clip/Flow fallbacks | Device fleet + noisy-home benchmarks across STT options | Pick/earn the best STT per language; stronger readback prompts |
+| Single-button hands-free turn-taking not built | Two big mic buttons + No-Read auto-speak + voice consent (no tapping while speaking beyond turn switches) | Speaker-embedding evaluation + on-device compute budget | Silence-based turn-taking → voiceprint suggestion → spoken readback correction (designed, honestly not promised perfect) |
+| Kannada not native-reviewed | Every KN line marked `PENDING_NATIVE_REVIEW`; EN/HI/TE tested | Native speakers from campus/pilot shops | Sign-off pass, then expand KN lexicon |
+| No legal validation (by design) | Clarity record, explicitly not a contract/identity proof | Legal review *only if* claims ever change | Stay scoped; partners review before any binding claim |
+| No hosted backend | Local-first Docker, zero keys, works offline with clips | Hosting/distribution credits if pilots demand scale | Offline-first sync only after pilot proof |
+
 ## Architecture
 
 - `src/engine/` — pure deterministic core: `schema`, `extractor` (EN/Hinglish/TE/KN/HI + generic trades), `indicParser` (compositional numerals), `revisionPass` (spoken self-correction), `comparator`, `claimNormalizer`, `consentBinder`, `receiptGate` (fail-closed), `resolutionBuilder`, `intervention`, `demoScenarios` (gallery)
