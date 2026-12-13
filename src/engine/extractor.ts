@@ -47,7 +47,8 @@ const REPAIR_TARGETS: TargetRule[] = [
   { tag: 'tap_replacement', patterns: [/\btaps?\b/i, /\bfaucet\b/i, /\bnal\b/i] },
   { tag: 'valve_replacement', patterns: [/\bvalves?\b/i, /\bstopcock\b/i] },
   { tag: 'fittings_replacement', patterns: [/\b(?:other\s+)?fittings?\b/i, /\bjoints?\b/i, /\bconnectors?\b/i] },
-  { tag: 'sink_repair', patterns: [/\bsink\b/i, /\bwashbasin\b/i] },
+  { tag: 'sink_repair', patterns: [/\bsink\b/i, /\bwashbasin\b/i, /\bbasin\b/i] },
+  { tag: 'tile_replacement', patterns: [/\btiles?\b/i] },
   // Round-3 trade expansion: judges test beyond plumbing, so common doorstep trades are first-class.
   { tag: 'ac_service', patterns: [/\bac\b/i, /\bair\s*conditioner\b/i, /\bcooler\b/i] },
   { tag: 'fan_repair', patterns: [/\bfans?\b/i, /\bceiling\s+fan\b/i] },
@@ -115,7 +116,7 @@ const INVASIVE_VERB_RE =
 const REVISION_MARKER_RE = /\b(?:actually|wait|sorry|i\s+mean|make\s+it|correction|instead)\b/i;
 
 const PRICE_CONTEXT_RE =
-  /(?:₹|rs\.?|inr|rupees|rupaye|\/-|\btotal\b|\blabour\b|\bmajdoori\b|\bparts\b|\bcost\b|\bprice\b|\bestimate\b|\bmax(?:imum)?\b|\bunder\b|\bwithin\b|\baround\b|\babout\b|\bapprox\b|\blagbhag\b|\bcharge\b|\bbudget\b|पुर्ज़े|पुर्जे|मजदूरी|लेबर|कुल\s+मिलाकर|\bshamil\b|\bpadega\b|\blega\b)/i;
+  /(?:₹|rs\.?|inr|rupees|rupaye|\/-|\btotal\b|\blabour\b|\blabor\b|\bmajdoori\b|\bparts\b|\bcost\b|\bprice\b|\bestimate\b|\bmax(?:imum)?\b|\bunder\b|\bwithin\b|\baround\b|\babout\b|\bapprox\b|\blagbhag\b|\bcharges?\b|\bbudget\b|पुर्ज़े|पुर्जे|मजदूरी|लेबर|कुल\s+मिलाकर|\bshamil\b|\bpadega\b|\blega\b)/i;
 
 function splitClauses(text: string): string[] {
   return text
@@ -375,7 +376,16 @@ function extractAmount(clauses: string[]): {
     // A separate parts/gas addon next to ANY chosen price (even a stated total) makes the
     // amount ambiguous: "₹2,000 total including parts. Gas extra, about ₹1,500" cannot be
     // silently read as a firm ₹2,000 all-in agreement.
+    // Exception: a capped "maximum total … including parts" settlement explicitly swallows
+    // add-ons inside the cap ("extra 200 for parts, maximum total ₹1,700 including parts").
+    const hasIncludingPartsClause = clauses.some(
+      (c) =>
+        /\bincluding\s+(?:all\s+)?parts\b/i.test(c) || INDIC_PARTS_INCLUDED_RE.test(c)
+    );
+    const chosenIsCappedTotalIncluding =
+      chosen.isTotal && chosen.isCap && hasIncludingPartsClause;
     const hasAmbiguousSeparateParts =
+      !chosenIsCappedTotalIncluding &&
       candidates.some((c) => c.isPartsSeparateAddon) &&
       !/(?:\b(?:labour|labor)\b|ಲೇಬರ್)/i.test(chosen.clause);
 
@@ -509,6 +519,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   const repairSources: string[] = [];
   let hasExplicitRepair = false;
   let hasConditionalRepair = false;
+  let prevEffectiveRepairVerb = false;
   // Per-tag tracking: a conditional item that was never also stated explicitly keeps
   // the whole scope conditional (nothing conditional becomes an unconditional commitment).
   const explicitRepairTags = new Set<string>();
@@ -554,6 +565,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
         }
       }
       if (matchedExclusion) {
+        prevEffectiveRepairVerb = false;
         continue;
       }
     }
@@ -580,13 +592,20 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
 
     // 3. Check repair items (must not be negated)
     const genericTag = !repairNegated && !clauseAmbiguous ? genericRepairTag(clause) : null;
-    if (
-      !repairNegated &&
-      (REPAIR_VERB_RE.test(clause) ||
-        INDIC_REPAIR_VERB_RE.test(clause) ||
-        /leaking/i.test(clause) ||
-        genericTag !== null)
-    ) {
+    const ownRepairVerb =
+      REPAIR_VERB_RE.test(clause) || INDIC_REPAIR_VERB_RE.test(clause) || /leaking/i.test(clause);
+    // List continuations ("tiles, pipe, and basin" split into fragments) inherit the
+    // previous clause's repair verb so every listed item is captured, not just the first.
+    const isListContinuation: boolean =
+      !ownRepairVerb &&
+      prevEffectiveRepairVerb &&
+      !isNegated &&
+      !isConditional &&
+      !PRICE_CONTEXT_RE.test(clause) &&
+      clause.trim().split(/\s+/).length <= 4;
+    const effectiveRepairVerb: boolean =
+      ownRepairVerb || isListContinuation || genericTag !== null;
+    if (!repairNegated && effectiveRepairVerb) {
       let matchedKnownTarget = false;
       for (const target of REPAIR_TARGETS) {
         if (target.patterns.some((p) => p.test(clause))) {
@@ -617,6 +636,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
         }
       }
     }
+    prevEffectiveRepairVerb = effectiveRepairVerb;
   }
 
   // Price & coverage extraction

@@ -43,7 +43,7 @@ Exact order (`docs/DEMO_SCRIPT.md` has full wording):
 
 ## 5. Rubric map — where each % is proven
 
-**Round 1 (mentors):** Build depth 50% (deterministic engine, gate recomputation, SHA-256 consent, 198 tests CI-green — show the Actions tab) · Live reliability 20% (off-script use, guided/clip fallbacks) · Voice-first 15% (full duplex: Flow/mic in, spoken intervention/Listen/No-Read out, voice consent) · User fit 15% (illiterate doorstep user, multilingual, voice wins because hands are busy)
+**Round 1 (mentors):** Build depth 50% (deterministic engine, gate recomputation, SHA-256 consent, 202 tests CI-green — show the Actions tab) · Live reliability 20% (off-script use, guided/clip fallbacks) · Voice-first 15% (full duplex: Flow/mic in, spoken intervention/Listen/No-Read out, voice consent) · User fit 15% (illiterate doorstep user, multilingual, voice wins because hands are busy)
 
 **Round 2 (Top 15, 6 min on stage incl. Q&A, 7 jury, each 0–10 × 4):** Problem/market 25% (specific user, weekly billing disputes, pilot wedge — honest targets, no fake TAM) · Edge/adoption 25% (recorders/chats/marketplaces verified *meaning* never; moat = trust gate + shop/RWA distribution) · Technical depth 25% (live product does the task by voice end-to-end) · Risks 25% (named risks + fallbacks + explicit unknowns — section 6)
 
@@ -68,7 +68,7 @@ Exact order (`docs/DEMO_SCRIPT.md` has full wording):
 - **Users forget to tap / two people speaking naturally?** Ambient Conversation mode: one tap starts continuous capture, silence ends each turn, app prompts the next party by voice and switches language automatically; segments assign by speech script (Telugu/Kannada/Devanagari/Latin) with turn-order fallback, always followed by spoken readback + voice consent before unlock. Honest limit: perfect diarization of similar voices in noise isn't claimed — the readback is the safety net.
 - **Village money lenders who cheat?** Same pattern, bigger stakes: verbal loan, spoken interest/tenure, illiterate borrower, lender's word wins with no record. PakkaBol's repair vertical proves the pattern; lending is the first adjacent vertical and needs loan terms (principal/interest/tenure) in the schema — roadmap with pilot measurement, not claimed as built.
 - **Wispr Flow API?** Honest: Flow is the system dictation layer in every field (shown live); PakkaBol is the agreement layer on top, plus own mic/clip fallbacks.
-- **Not just an LLM/chatbot?** No LLM in the core. Deterministic, 198 tests, tamper-proof gate (recomputes + SHA-256). Same input → same verdict.
+- **Not just an LLM/chatbot?** No LLM in the core. Deterministic, 202 tests, tamper-proof gate (recomputes + SHA-256). Same input → same verdict.
 - **Offline/API cost?** Core local, zero keys; bundled TE/KN/HI clips + typed paths offline. Flow/browser mic need internet — disclosed, never required.
 - **Legal?** Clarity record, not a contract or identity proof — by design.
 

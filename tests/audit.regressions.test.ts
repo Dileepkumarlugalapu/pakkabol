@@ -296,6 +296,44 @@ describe('Final sweep: large Indian amounts and natural future-tense verbs', () 
   });
 });
 
+describe('Final sweep: natural bathroom-list scope, American labor charges, capped-total resolution', () => {
+  const CUST =
+    'I want to change the bathroom tiles, pipe, and basin. Under ₹1,500';
+  const TECH =
+    'I can change the bathroom tiles and basin, and I need 1,500 for labor charges only. Extra money for parts';
+
+  it('captures every listed scope item, not just the first fragment', () => {
+    const cust = extractCommitments('customer', CUST);
+    expect(cust.work.repairItems.value).toContain('tile_replacement');
+    expect(cust.work.repairItems.value).toContain('pipe_replacement');
+    expect(cust.work.repairItems.value).toContain('sink_repair');
+    const tech = extractCommitments('technician', TECH);
+    expect(tech.work.repairItems.value).toContain('tile_replacement');
+    expect(tech.work.repairItems.value).toContain('sink_repair');
+    expect(tech.work.repairItems.value).not.toContain('pipe_replacement');
+  });
+
+  it('reads American "labor charges only" as a numeric labour-only price', () => {
+    const tech = extractCommitments('technician', TECH);
+    expect(tech.price.amount.value).toBe(1500);
+    expect(tech.price.basis.value).toBe('labour_only');
+    const comps = compsFor(CUST, TECH);
+    expect(comps.find((c) => c.termId === 'repair_scope')?.state).toBe('CONFLICT');
+    expect(comps.find((c) => c.termId === 'price_boundary')?.state).toBe('CONFLICT');
+  });
+
+  it('accepts the natural capped-total resolution sentence dictated by voice', () => {
+    const comps = compsFor(CUST, TECH);
+    const price = comps.find((c) => c.termId === 'price_boundary')!;
+    expect(
+      previewResolutionValidity(
+        price,
+        'Okay, I will give an extra 200 for extra parts, and the maximum total is ₹1,700, including parts.'
+      )
+    ).toBe(true);
+  });
+});
+
 describe('Audit hygiene: Telugu customer line codepoints + dangling retractions', () => {
   it('TE_CUSTOMER_LINE in App.tsx is pure Telugu and extracts gas_refill', () => {
     const appSource = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8');
