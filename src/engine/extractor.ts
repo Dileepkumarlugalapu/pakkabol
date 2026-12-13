@@ -164,8 +164,71 @@ const EN_TEENS_HUNDREDS: Record<string, number> = {
   nineteen: 1900,
 };
 
+const EN_TENS: Record<string, number> = {
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+};
+
+const EN_SMALL_WORDS: Record<string, number> = {
+  ...EN_ONES,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+};
+
+const EN_ONES_ALT = 'one|two|three|four|five|six|seven|eight|nine';
+const EN_TEENS_ALT =
+  'eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen';
+const EN_TENS_ALT = 'twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety';
+
 function normalizeSpokenNumbers(text: string): string {
   let out = normalizeIndicNumbers(text);
+  // 0. Indian-scale and tens amounts first, so suffixes ("five thousand" in
+  // "twenty-five thousand") can never win over the full spoken number.
+  out = out.replace(
+    new RegExp(
+      `\\b(${EN_ONES_ALT})\\s+lakhs?\\s+(${EN_TENS_ALT})(?:[\\s-](${EN_ONES_ALT}))?\\s+thousand\\b`,
+      'gi'
+    ),
+    (_m: string, l: string, t: string, o?: string) =>
+      String(EN_ONES[l.toLowerCase()] * 100000 + (EN_TENS[t.toLowerCase()] + (o ? EN_ONES[o.toLowerCase()] : 0)) * 1000)
+  );
+  out = out.replace(
+    new RegExp(`\\b(${EN_ONES_ALT})\\s+lakhs?\\s+(${EN_ONES_ALT})\\s+thousand\\b`, 'gi'),
+    (_m: string, l: string, t: string) =>
+      String(EN_ONES[l.toLowerCase()] * 100000 + EN_ONES[t.toLowerCase()] * 1000)
+  );
+  out = out.replace(
+    new RegExp(`\\b(${EN_ONES_ALT}|${EN_TEENS_ALT}|ten)\\s+lakhs?\\b`, 'gi'),
+    (_m: string, w: string) => String(EN_SMALL_WORDS[w.toLowerCase()] * 100000)
+  );
+  out = out.replace(
+    new RegExp(`\\b(${EN_TENS_ALT})(?:[\\s-](${EN_ONES_ALT}))?\\s+thousand\\b`, 'gi'),
+    (_m: string, t: string, o?: string) =>
+      String((EN_TENS[t.toLowerCase()] + (o ? EN_ONES[o.toLowerCase()] : 0)) * 1000)
+  );
+  out = out.replace(
+    new RegExp(`\\b(${EN_TENS_ALT})[\\s-](${EN_ONES_ALT})\\s+hundred\\b`, 'gi'),
+    (_m: string, t: string, o: string) =>
+      String((EN_TENS[t.toLowerCase()] + EN_ONES[o.toLowerCase()]) * 100)
+  );
+  out = out.replace(
+    new RegExp(`\\b(${EN_TENS_ALT})\\s+hundred\\b`, 'gi'),
+    (_m: string, t: string) => String(EN_TENS[t.toLowerCase()] * 100)
+  );
   // 1. Compositional "<one..nine> thousand <one..nine> hundred" (1,100 - 9,900)
   out = out.replace(
     /\b(one|two|three|four|five|six|seven|eight|nine)\s+thousand(?:\s+and)?\s+(one|two|three|four|five|six|seven|eight|nine)\s+hundred\b/gi,
@@ -225,7 +288,7 @@ function extractAmount(clauses: string[]): {
     }
     const cleaned = clause.replace(/\b\d+\s*(?:mm|cm|m|inch|inches|ft|kg|ml)\b/gi, '');
     const match = cleaned.match(
-      /(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{3})+|\d{3,6})(?:\s*(?:\/-|rupees|rupaye|rs))?/i
+      /(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d{3,7})(?:\s*(?:\/-|rupees|rupaye|rs))?/i
     );
     if (match) {
       const numeric = Number(match[1].replace(/,/g, ''));

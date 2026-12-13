@@ -259,6 +259,7 @@ export default function App() {
     counts: { customer: 0, technician: 0 },
   });
   const ambientSegmentRef = useRef('');
+  const ambientRestartCountRef = useRef(0);
   const ambientLastActivityRef = useRef(0);
   const ambientAdvanceRef = useRef<() => Promise<void>>(async () => undefined);
   const ambientConsentStepRef = useRef<Party | null>(null);
@@ -815,6 +816,7 @@ export default function App() {
       adapter.start(
         (result) => {
           ambientLastActivityRef.current = Date.now();
+          ambientRestartCountRef.current = 0;
           if (result.transcript) ambientSegmentRef.current = result.transcript;
           setAmbientLiveText(result.interimTranscript || result.transcript);
         },
@@ -822,7 +824,23 @@ export default function App() {
           setSpeechError(msg);
           stopAmbient(false);
         },
-        () => {}
+        () => {
+          // Unexpected recognition end (Chrome idle/network drop): restart this turn a
+          // bounded number of times instead of silently dying while UI says "listening".
+          if (!ambientActiveRef.current) return;
+          if (ambientRestartCountRef.current >= 3) {
+            setSpeechError(
+              'Speech recognition ended unexpectedly. Tap Start conversation to try again.'
+            );
+            stopAmbient(false);
+            return;
+          }
+          ambientRestartCountRef.current += 1;
+          void startAmbientTurn(
+            ambientExpectedRef.current,
+            ambientConsentStepRef.current ? 'consent' : 'conversation'
+          );
+        }
       );
     } catch {
       setSpeechError('Could not start microphone capture. Check browser permissions.');
@@ -946,6 +964,8 @@ export default function App() {
     }
     ambientActiveRef.current = true;
     setAmbientActive(true);
+    ambientRestartCountRef.current = 0;
+    ambientLastActivityRef.current = Date.now();
     ambientTurnStateRef.current = { nextParty: 'customer', counts: { customer: 0, technician: 0 } };
     setAmbientLog([]);
     ambientConsentStepRef.current = 'customer';
@@ -971,9 +991,14 @@ export default function App() {
 
   function downloadProofAudio(session: ProofSession) {
     const url = URL.createObjectURL(session.blob);
+    const ext = session.mimeType.includes('mp4')
+      ? 'm4a'
+      : session.mimeType.includes('ogg')
+        ? 'ogg'
+        : 'webm';
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pakkabol-proof-${session.id.slice(0, 8)}.webm`;
+    a.download = `pakkabol-proof-${session.id.slice(0, 8)}.${ext}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -1012,6 +1037,20 @@ export default function App() {
     if (!ambientActive) return;
     const id = window.setInterval(() => {
       if (!ambientActiveRef.current) return;
+      // Consent must never wait forever with a hot mic: abort a silent consent turn.
+      // Guard on lastActivity>0: the timestamp is only set once the first prompt finishes.
+      if (
+        ambientConsentStepRef.current &&
+        ambientLastActivityRef.current > 0 &&
+        !ambientSegmentRef.current.trim() &&
+        Date.now() - ambientLastActivityRef.current > 12000
+      ) {
+        setSpeechError(
+          'Recording consent timed out — nobody spoke. Tap Start again when both parties are ready.'
+        );
+        stopAmbient(false);
+        return;
+      }
       if (
         ambientSegmentRef.current.trim() &&
         Date.now() - ambientLastActivityRef.current > 1800
@@ -1915,7 +1954,7 @@ export default function App() {
                 </div>
                 <div className="share-row">
                   <button type="button" className="btn" onClick={() => downloadProofAudio(proofSession)}>
-                    Download audio (.webm)
+                    Download audio
                   </button>
                   <button type="button" className="btn" onClick={() => downloadProofManifest(proofSession)}>
                     Download manifest (.json)

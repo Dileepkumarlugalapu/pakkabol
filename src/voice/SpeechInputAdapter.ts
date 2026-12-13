@@ -48,7 +48,7 @@ export function evaluateUtteranceConfidence(
 } {
   const effectivePolicy = resolveEffectiveConfidencePolicy(confidence, configuredPolicy);
   const normalized = normalizeIndicNumbers(transcript);
-  const numMatch = normalized.match(/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{3})+|\d{3,6})/i);
+  const numMatch = normalized.match(/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d{3,7})/i);
   if (!numMatch) {
     return {
       amount: null,

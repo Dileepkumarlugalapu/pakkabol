@@ -40,6 +40,11 @@ const TE_THOUSANDS_PREFIXES: Array<[RegExp, number]> = [
 ];
 
 const TE_STANDALONE_THOUSANDS: Array<[RegExp, number]> = [
+  [/(?:ఒక\s+లక్ష|\boka\s+laksha\b)/gi, 100000],
+  [/(?:రెండు\s+లక్షలు|\brendu\s+lakshalu\b)/gi, 200000],
+  [/(?:మూడు\s+లక్షలు|\bmoodu\s+lakshalu\b)/gi, 300000],
+  [/(?:నాలుగు\s+లక్షలు|\bnaalugu\s+lakshalu\b)/gi, 400000],
+  [/(?:ఐదు\s+లక్షలు|\b(?:aidu|ayidu)\s+lakshalu\b)/gi, 500000],
   [/(?:రెండున్నర\s+వేలు|\brendunnara\s+velu\b)/gi, 2500],
   [/(?:ఒకటిన్నర\s+వేలు|\bokatinnara\s+velu\b)/gi, 1500],
   [/(?:పందొమ్మిది\s+వందలు|\bpandommidi\s+vandalu\b)/gi, 1900],
@@ -75,6 +80,11 @@ const KN_THOUSANDS_PREFIXES: Array<[RegExp, number]> = [
 ];
 
 const KN_STANDALONE_THOUSANDS: Array<[RegExp, number]> = [
+  [/(?:ಒಂದು\s+ಲಕ್ಷ|\bondu\s+laksha\b)/gi, 100000], // PENDING_NATIVE_REVIEW
+  [/(?:ಎರಡು\s+ಲಕ್ಷ|\beradu\s+laksha\b)/gi, 200000], // PENDING_NATIVE_REVIEW
+  [/(?:ಮೂರು\s+ಲಕ್ಷ|\bmooru\s+laksha\b)/gi, 300000], // PENDING_NATIVE_REVIEW
+  [/(?:ನಾಲ್ಕು\s+ಲಕ್ಷ|\bnaalku\s+laksha\b)/gi, 400000], // PENDING_NATIVE_REVIEW
+  [/(?:ಐದು\s+ಲಕ್ಷ|\baidu\s+laksha\b)/gi, 500000], // PENDING_NATIVE_REVIEW
   [/(?:ಎರಡೂವರೆ\s+ಸಾವಿರ|\beradoovare\s+saavira\b)/gi, 2500], // PENDING_NATIVE_REVIEW
   [/(?:ಒಂದೂವರೆ\s+ಸಾವಿರ|\bondoovare\s+saavira\b)/gi, 1500], // PENDING_NATIVE_REVIEW
   [/\bondu\s+vare\s+savira\b/gi, 1500], // PENDING_NATIVE_REVIEW
@@ -115,6 +125,20 @@ const HI_THOUSANDS_PREFIXES: Array<[RegExp, number]> = [
 ];
 
 const HI_STANDALONE_THOUSANDS: Array<[RegExp, number]> = [
+  [/(?:एक\s+लाख|\bek\s+lakh\b)/gi, 100000],
+  [/(?:दो\s+लाख|\bdo\s+lakh\b)/gi, 200000],
+  [/(?:तीन\s+लाख|\bteen\s+lakh\b)/gi, 300000],
+  [/(?:चार\s+लाख|\bchaar\s+lakh\b)/gi, 400000],
+  [/(?:पाँच\s+लाख|पांच\s+लाख|\bpaanch\s+lakh\b)/gi, 500000],
+  [/(?:दस\s+हज़ार|दस\s+हजार|\bdas\s+haza+r\b)/gi, 10000],
+  [/(?:बीस\s+हज़ार|बीस\s+हजार|\bbees\s+haza+r\b)/gi, 20000],
+  [/(?:तीस\s+हज़ार|तीस\s+हजार|\btees\s+haza+r\b)/gi, 30000],
+  [/(?:चालीस\s+हज़ार|चालीस\s+हजार|\bchaalees\s+haza+r\b)/gi, 40000],
+  [/(?:पचास\s+हज़ार|पचास\s+हजार|\bpachaas\s+haza+r\b)/gi, 50000],
+  [/(?:साठ\s+हज़ार|साठ\s+हजार|\bsaath\s+haza+r\b)/gi, 60000],
+  [/(?:सत्तर\s+हज़ार|सत्तर\s+हजार|\bsattar\s+haza+r\b)/gi, 70000],
+  [/(?:अस्सी\s+हज़ार|अस्सी\s+हजार|\basshi\s+haza+r\b)/gi, 80000],
+  [/(?:नब्बे\s+हज़ार|नब्बे\s+हजार|\bnabbe\s+haza+r\b)/gi, 90000],
   [/(?:ढाई\s+हज़ार|ढाई\s+हजार|\bdhai\s+haza+r\b)/gi, 2500],
   [/(?:डेढ़\s+हज़ार|डेढ़\s+हजार|\bdedh\s+haza+r\b)/gi, 1500],
   [/(?:उन्नीस\s+सौ|\bunnis\s+sau\b)/gi, 1900],
@@ -209,7 +233,7 @@ export const INDIC_NEGATION_RE =
   /(?:వద్దు|చేయవద్దు|పగలగొట్టవద్దు|లేదు|కాదు|\b(?:vaddu|cheyavaddu|ledu|kaadu)\b|ಬೇಡ|ಒಡೆಯಬೇಡಿ|ಇಲ್ಲ|ಅಲ್ಲ|\b(?:beda|odeyabedi|illa|alla)\b|नहीं\s+काटना|मत\s+काटना|नहीं\s+करना|बिल्कुल\s+नहीं|मना\s+है)/i; // Kannada entries PENDING_NATIVE_REVIEW
 
 export const INDIC_REPAIR_VERB_RE =
-  /(?:\b(?:refill|kavali|madtini)\b|కావాలి|మార్చాలి|చేయాలి|ಮಾಡ್ತೀನಿ|ಬದಲಾಯಿಸಿ|करना\s+है|कर\s+दो|बदलना\s+है|बदलूँगा|बदलूंगा|बदलेगा|करूँगा|करूंगा|करेगा|चाहिए|ख़राब\s+है|खराब\s+है|बंद\s+है)/i; // Kannada PENDING_NATIVE_REVIEW
+  /(?:\b(?:refill|kavali|madtini)\b|కావాలి|మార్చాలి|చేయాలి|ಮಾಡ್ತೀನಿ|ಬದಲಾಯಿಸಿ|करना\s+है|कर\s+दो|बदलना\s+है|बदलूँगा|बदलूंगा|बदलेगा|करूँगा|करूंगा|करेगा|बदल\s+दूँगा|बदल\s+दूंगा|कर\s+दूँगा|మార్చేస్తాను|మారుస్తాను|చేస్తాను|చేసేస్తాను|ಮಾಡುತ್ತೇನೆ|ಬದಲಾಯಿಸುತ್ತೇನೆ|चाहिए|ख़राब\s+है|खराब\s+है|बंद\s+है)/i; // Kannada PENDING_NATIVE_REVIEW
 
 export const INDIC_INVASIVE_VERB_RE = /(?:కట్|పగలగొట్ట|ಕಟ್|ಒಡೆಯ|काटना|तोड़ना|छेद\s+करना)/i; // Kannada PENDING_NATIVE_REVIEW
 

@@ -263,6 +263,39 @@ describe('Audit hardening: SHA-256 session hash + gate recomputes comparisons', 
   });
 });
 
+describe('Final sweep: large Indian amounts and natural future-tense verbs', () => {
+  it('parses tens-thousands, lakh composites, and Indian digit grouping', () => {
+    const cases: Array<[string, number]> = [
+      ['Total fifty thousand rupees including parts', 50000],
+      ['Total twenty-five thousand rupees including parts', 25000],
+      ['Total thirty-five hundred rupees including parts', 3500],
+      ['Total one lakh rupees including parts', 100000],
+      ['Total one lakh fifty thousand rupees including parts', 150000],
+      ['Total two lakh rupees including parts', 200000],
+      ['Total ₹1,00,000 including parts', 100000],
+      ['कुल मिलाकर एक लाख रुपये, पुर्जे शामिल', 100000],
+      ['कुल मिलाकर पचास हज़ार रुपये, पुर्जे शामिल', 50000],
+      ['మొత్తం ఒక లక్ష, అన్ని కలిపి', 100000],
+      ['ಒಟ್ಟು ಒಂದು ಲಕ್ಷ, ಎಲ್ಲ ಸೇರಿ', 100000],
+    ];
+    for (const [text, expected] of cases) {
+      expect(extractCommitments('customer', text).price.amount.value, text).toBe(expected);
+    }
+  });
+
+  it('extracts repair scope from natural future-tense verbs in TE/KN/HI', () => {
+    expect(
+      extractCommitments('technician', 'నేను పైపు మార్చేస్తాను').work.repairItems.value
+    ).toContain('pipe_replacement');
+    expect(
+      extractCommitments('technician', 'ನಾನು ಪೈಪ್ ಮಾಡುತ್ತೇನೆ').work.repairItems.value
+    ).toContain('pipe_replacement');
+    expect(
+      extractCommitments('technician', 'मैं पाइप बदल दूँगा').work.repairItems.value
+    ).toContain('pipe_replacement');
+  });
+});
+
 describe('Audit hygiene: Telugu customer line codepoints + dangling retractions', () => {
   it('TE_CUSTOMER_LINE in App.tsx is pure Telugu and extracts gas_refill', () => {
     const appSource = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8');

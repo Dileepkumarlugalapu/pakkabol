@@ -73,7 +73,7 @@ export function expandNumbersForTTS(
   lang: SupportedVoiceLang
 ): string {
   const text = typeof input === 'number' ? `₹${input}` : input;
-  return text.replace(/₹\s*(\d{1,3}(?:,\d{3})+|\d{3,6})/g, (_full, numStr) => {
+  return text.replace(/₹\s*(\d{1,3}(?:,\d{2,3})+|\d{3,7})/g, (_full, numStr) => {
     const val = Number(String(numStr).replace(/,/g, ''));
     if (lang === 'te-IN') {
       return NUMBER_WORDS_TE[val]

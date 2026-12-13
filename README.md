@@ -88,7 +88,7 @@ docker compose up --build     # http://localhost:3000 — no .env, no keys
 ```bash
 npm install
 npm run dev                   # http://localhost:3000
-npm test                      # 195 tests: semantic, Indic, voice, adversarial, UI, workflow
+npm test                      # 198 tests: semantic, Indic, voice, adversarial, UI, workflow
 npm run build                 # typecheck + production build
 ```
 
@@ -121,4 +121,4 @@ Recommended browser: **Google Chrome / Edge** for live `te-IN` / `kn-IN` recogni
 
 ## Tests
 
-195 passing (156 pre-Round-3 suites preserved + 15 Round-3 upgrade tests covering Hindi, new trades, gallery fixtures, builder round-trips, intervention resurfacing, scripted voice consent and real clip files + 4 No-Read Mode tests + 13 audit-regression tests covering the false-VERIFIED hardening + 1 history re-verify test + 6 Ambient Mode tests). CI runs `npm test && npm run build` on every push (Node 22).
+198 passing (156 pre-Round-3 suites preserved + 15 Round-3 upgrade tests + 6 No-Read/Ambient UI tests + 15 audit-regression tests incl. the amount/verb sweep + 6 ambient turn tests). CI runs `npm test && npm run build` on every push (Node 22).
