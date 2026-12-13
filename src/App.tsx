@@ -266,12 +266,12 @@ export default function App() {
   const ambientAdvanceRef = useRef<() => Promise<void>>(async () => undefined);
   const ambientConsentStepRef = useRef<Party | null>(null);
   const ambientSegmentsRef = useRef<ProofSegment[]>([]);
-  const ambientRecorderRef = useRef<{
+  const ambientStreamRef = useRef<MediaStream | null>(null);
+  const ambientTurnRecorderRef = useRef<{
     recorder: MediaRecorder;
-    stream: MediaStream;
     chunks: BlobPart[];
   } | null>(null);
-  const ambientRecBaseMsRef = useRef(0);
+  const ambientSessionStartPerfRef = useRef(0);
   const ambientTurnStartPerfRef = useRef(0);
   const ambientSegmentStartMsRef = useRef(0);
   const proofPlayEndSecRef = useRef<number | null>(null);
@@ -735,9 +735,27 @@ export default function App() {
     return party === 'customer' ? customerLang : technicianLang;
   }
 
-  function flushAmbientSegment(
+  async function stopTurnRecorder(): Promise<Blob | null> {
+    const cur = ambientTurnRecorderRef.current;
+    if (!cur) return null;
+    ambientTurnRecorderRef.current = null;
+    const { recorder, chunks } = cur;
+    const toBlob = () =>
+      chunks.length > 0 ? new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }) : null;
+    if (recorder.state === 'inactive') return toBlob();
+    return await new Promise<Blob | null>((resolve) => {
+      recorder.onstop = () => resolve(toBlob());
+      try {
+        recorder.stop();
+      } catch {
+        resolve(toBlob());
+      }
+    });
+  }
+
+  async function flushAmbientSegment(
     kind: 'consent' | 'conversation' = 'conversation'
-  ): ReturnType<typeof assignSegment> | null {
+  ): Promise<ReturnType<typeof assignSegment> | null> {
     const text = ambientSegmentRef.current.trim();
     if (!text) return null;
     const assignment = assignSegment(
@@ -750,8 +768,7 @@ export default function App() {
     );
     ambientTurnStateRef.current = assignment.nextState;
     ambientRestartCountRef.current = 0;
-    const endMs =
-      ambientRecBaseMsRef.current + (performance.now() - ambientTurnStartPerfRef.current);
+    const endMs = performance.now() - ambientSessionStartPerfRef.current;
     const seg: ProofSegment = {
       party: assignment.party,
       kind,
@@ -760,8 +777,10 @@ export default function App() {
       endMs,
       by: assignment.by,
     };
+    // Per-turn recorder: stop it here so this segment owns a complete, playable audio file.
+    const blob = await stopTurnRecorder();
+    if (blob && blob.size > 0) seg.blob = blob;
     ambientSegmentsRef.current = [...ambientSegmentsRef.current, seg];
-    ambientRecBaseMsRef.current = endMs;
     // Consent segments are proof only — they never enter the agreement transcripts.
     if (kind === 'conversation') {
       if (assignment.party === 'customer') {
@@ -790,27 +809,30 @@ export default function App() {
       voiceRef.current = null;
     }
     const lang = ambientLangFor(party);
-    // Pause proof recording while the app speaks its prompt, then resume for the reply —
-    // recorded timeline therefore contains only the parties' voices, in order.
-    const rec = ambientRecorderRef.current;
-    if (rec) {
-      try {
-        rec.recorder.pause();
-      } catch {
-        // Recorder may already be inactive on exotic browsers — resume below is guarded too.
-      }
+    // Discard any stale recorder from an interrupted previous turn, then speak the prompt
+    // BEFORE opening mic/recorder so prompts are never transcribed or recorded.
+    if (ambientTurnRecorderRef.current) {
+      void stopTurnRecorder();
     }
     await speakText(getNoReadText(lang, kind === 'consent' ? 'recordConsent' : 'yourTurn'), lang);
     if (!ambientActiveRef.current) return;
     ambientSegmentRef.current = '';
     ambientLastActivityRef.current = Date.now();
     ambientTurnStartPerfRef.current = performance.now();
-    ambientSegmentStartMsRef.current = ambientRecBaseMsRef.current;
-    if (rec) {
+    ambientSegmentStartMsRef.current = performance.now() - ambientSessionStartPerfRef.current;
+    // Fresh recorder for this turn only: each proof segment owns a complete audio file,
+    // immune to pause/resume timeline drift in continuous recording.
+    if (ambientStreamRef.current && typeof MediaRecorder !== 'undefined') {
       try {
-        rec.recorder.resume();
+        const recorder = new MediaRecorder(ambientStreamRef.current);
+        const chunks: BlobPart[] = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+        ambientTurnRecorderRef.current = { recorder, chunks };
+        recorder.start(250);
       } catch {
-        // Ignore resume failures; transcription continues regardless.
+        ambientTurnRecorderRef.current = null;
       }
     }
     const adapter = new BrowserSpeechAdapter(lang, undefined, confidencePolicy);
@@ -871,7 +893,7 @@ export default function App() {
     if (!ambientActiveRef.current) return;
     const consentStep = ambientConsentStepRef.current;
     if (consentStep) {
-      const assignment = flushAmbientSegment('consent');
+      const assignment = await flushAmbientSegment('consent');
       const segText =
         ambientSegmentsRef.current[ambientSegmentsRef.current.length - 1]?.text ?? '';
       if (!assignment || !isSpokenAffirmative(segText)) {
@@ -892,70 +914,63 @@ export default function App() {
       }
       return;
     }
-    const assignment = flushAmbientSegment('conversation');
+    const assignment = await flushAmbientSegment('conversation');
     const nextParty = assignment ? assignment.nextState.nextParty : ambientExpectedRef.current;
     await startAmbientTurn(nextParty, 'conversation');
   }
 
   async function finalizeProofRecording() {
-    const rec = ambientRecorderRef.current;
-    if (!rec) return;
-    ambientRecorderRef.current = null;
+    // Stop any still-recording turn recorder (its unflushed segment is discarded here;
+    // flushed segments already own their blobs).
+    await stopTurnRecorder();
+    const stream = ambientStreamRef.current;
+    ambientStreamRef.current = null;
     try {
-      rec.stream.getTracks().forEach((t) => t.stop());
+      stream?.getTracks().forEach((t) => t.stop());
     } catch {
       // Ignore track-stop failures
     }
-    const blob = await new Promise<Blob>((resolve) => {
-      const fallbackType = rec.recorder.mimeType || 'audio/webm';
-      rec.recorder.onstop = () => {
-        resolve(new Blob(rec.chunks, { type: fallbackType }));
-      };
-      try {
-        if (rec.recorder.state !== 'inactive') rec.recorder.stop();
-        else resolve(new Blob(rec.chunks, { type: fallbackType }));
-      } catch {
-        resolve(new Blob(rec.chunks, { type: fallbackType }));
-      }
-    });
     const segments = ambientSegmentsRef.current;
     if (segments.length === 0) return;
     const savedAtIso = new Date().toISOString();
+    const firstBlobType = segments.find((s) => s.blob)?.blob?.type;
     const session: ProofSession = {
       id:
         typeof crypto !== 'undefined' && 'randomUUID' in crypto
           ? crypto.randomUUID()
           : `proof-${Date.now()}`,
       savedAtIso,
-      mimeType: blob.type || 'audio/webm',
-      blob,
+      mimeType: firstBlobType || 'audio/webm',
       segments,
       sessionHash: computeProofSessionHash(segments, savedAtIso),
     };
     setProofSession(session);
-    setProofAudioUrl(URL.createObjectURL(blob));
+    setProofAudioUrl(null);
     try {
       await saveProofSession(session);
       setSavedProofSessions(await listProofSessions());
     } catch {
-      // In-memory session above still plays for this visit if storage is unavailable.
+      // In-memory session above still lists segments for this visit if storage is unavailable.
     }
   }
 
   function stopAmbient(flush = true) {
     const wasActive = ambientActiveRef.current;
+    const kindAtStop = ambientConsentStepRef.current ? 'consent' : 'conversation';
     ambientActiveRef.current = false;
     setAmbientActive(false);
     if (voiceRef.current) {
       voiceRef.current.stop();
       voiceRef.current = null;
     }
-    if (flush) {
-      flushAmbientSegment(ambientConsentStepRef.current ? 'consent' : 'conversation');
-    }
     ambientConsentStepRef.current = null;
     setAmbientLiveText('');
-    if (wasActive) void finalizeProofRecording();
+    if (wasActive) {
+      void (async () => {
+        if (flush) await flushAmbientSegment(kindAtStop);
+        await finalizeProofRecording();
+      })();
+    }
   }
 
   async function startAmbient() {
@@ -963,19 +978,14 @@ export default function App() {
     stopGuided();
     setSpeechError(null);
     ambientSegmentsRef.current = [];
-    ambientRecBaseMsRef.current = 0;
-    // Local proof recording: audio stays on this device (MediaRecorder -> IndexedDB).
-    // If unavailable, ambient transcription still works without proof audio.
+    ambientSessionStartPerfRef.current = performance.now();
+    ambientTurnRecorderRef.current = null;
+    // Local proof recording: hold one mic stream for the session; each turn gets a fresh
+    // MediaRecorder (per-segment audio files — immune to pause/resume timeline drift).
+    // If MediaRecorder is unavailable, ambient transcription still works without proof audio.
     if (typeof MediaRecorder !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const recorder = new MediaRecorder(stream);
-        const chunks: BlobPart[] = [];
-        recorder.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) chunks.push(e.data);
-        };
-        ambientRecorderRef.current = { recorder, stream, chunks };
-        recorder.start(250);
+        ambientStreamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch {
         setSpeechError(
           'Microphone permission denied — ambient recording needs mic access. Allow the mic, or use Wispr Flow dictation in the boxes above.'
@@ -993,9 +1003,22 @@ export default function App() {
     await startAmbientTurn('customer', 'consent');
   }
 
-  function playProofSegment(audioUrl: string, seg: ProofSegment) {
+  function playProofSegment(audioUrl: string | null, seg: ProofSegment) {
     const el = proofAudioRef.current;
     if (!el) return;
+    if (seg.blob) {
+      // Per-segment file: play the whole segment blob from its start.
+      proofPlayEndSecRef.current = null;
+      const url = URL.createObjectURL(seg.blob);
+      if (el.dataset.url !== url) {
+        el.src = url;
+        el.dataset.url = url;
+      }
+      el.currentTime = 0;
+      void el.play().catch(() => undefined);
+      return;
+    }
+    if (!audioUrl) return;
     proofPlayEndSecRef.current = seg.endMs / 1000;
     if (el.dataset.url !== audioUrl) {
       el.src = audioUrl;
@@ -1005,12 +1028,28 @@ export default function App() {
     void el.play().catch(() => undefined);
   }
 
+  function downloadProofSegment(seg: ProofSegment) {
+    if (!seg.blob) return;
+    const ext = seg.blob.type.includes('mp4')
+      ? 'm4a'
+      : seg.blob.type.includes('ogg')
+        ? 'ogg'
+        : 'webm';
+    const url = URL.createObjectURL(seg.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pakkabol-proof-${seg.party}-${seg.kind}.${ext}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function loadSavedProof(session: ProofSession) {
     setProofSession(session);
-    setProofAudioUrl(URL.createObjectURL(session.blob));
+    setProofAudioUrl(session.blob ? URL.createObjectURL(session.blob) : null);
   }
 
   function downloadProofAudio(session: ProofSession) {
+    if (!session.blob) return;
     const url = URL.createObjectURL(session.blob);
     const ext = session.mimeType.includes('mp4')
       ? 'm4a'
@@ -1947,7 +1986,7 @@ export default function App() {
                 }
               }}
             />
-            {proofSession && proofAudioUrl && (
+            {proofSession && (
               <div style={{ marginTop: 10 }}>
                 <p style={{ margin: '4px 0 8px', fontWeight: 650 }}>
                   Latest sealed session • {proofSession.segments.length} segments • SHA-256{' '}
@@ -1962,21 +2001,38 @@ export default function App() {
                         {seg.kind === 'consent' ? ' (recording consent)' : ''}:
                       </strong>{' '}
                       {seg.text}{' '}
+                      <span className="tag">
+                        {Math.floor(Math.max(0, seg.endMs - seg.startMs) / 1000)}s
+                        {seg.blob ? '' : ' · audio not captured'}
+                      </span>{' '}
                       <button
                         type="button"
                         className="btn"
                         style={{ minHeight: 34, padding: '2px 10px', fontSize: '0.8rem', marginLeft: 6 }}
                         onClick={() => playProofSegment(proofAudioUrl, seg)}
+                        disabled={!seg.blob && !proofAudioUrl}
                       >
                         🔊 Play proof
                       </button>
+                      {seg.blob && (
+                        <button
+                          type="button"
+                          className="btn"
+                          style={{ minHeight: 34, padding: '2px 10px', fontSize: '0.8rem', marginLeft: 6 }}
+                          onClick={() => downloadProofSegment(seg)}
+                        >
+                          ⬇ audio
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
                 <div className="share-row">
-                  <button type="button" className="btn" onClick={() => downloadProofAudio(proofSession)}>
-                    Download audio
-                  </button>
+                  {proofSession.blob && (
+                    <button type="button" className="btn" onClick={() => downloadProofAudio(proofSession)}>
+                      Download audio
+                    </button>
+                  )}
                   <button type="button" className="btn" onClick={() => downloadProofManifest(proofSession)}>
                     Download manifest (.json)
                   </button>

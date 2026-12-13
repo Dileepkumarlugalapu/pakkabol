@@ -5,17 +5,20 @@ export interface ProofSegment {
   party: Party;
   kind: 'consent' | 'conversation';
   text: string;
-  /** Offset into the session recording (ms, recorded timeline excluding paused prompts). */
+  /** Wall-clock offsets from session start (ms) — informational; playback uses the per-segment blob. */
   startMs: number;
   endMs: number;
   by: 'script' | 'alternation';
+  /** Per-turn recording (new MediaRecorder per turn — no pause/resume timeline drift). */
+  blob?: Blob;
 }
 
 export interface ProofSession {
   id: string;
   savedAtIso: string;
   mimeType: string;
-  blob: Blob;
+  /** Legacy single-blob sessions only; new sessions store audio per segment. */
+  blob?: Blob;
   segments: ProofSegment[];
   /** SHA-256 over the canonical segment manifest — tamper-evident seal for the session. */
   sessionHash: string;
