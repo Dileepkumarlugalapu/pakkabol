@@ -999,8 +999,11 @@ export default function App() {
     ambientLastActivityRef.current = Date.now();
     ambientTurnStateRef.current = { nextParty: 'customer', counts: { customer: 0, technician: 0 } };
     setAmbientLog([]);
-    ambientConsentStepRef.current = 'customer';
-    await startAmbientTurn('customer', 'consent');
+    // No consent gate: real doorstep users will not stop to grant recording permission.
+    // Transparency comes from the always-visible REC indicator (panel + fixed bottom pill)
+    // and audio staying on this device only.
+    ambientConsentStepRef.current = null;
+    await startAmbientTurn('customer', 'conversation');
   }
 
   function playProofSegment(audioUrl: string | null, seg: ProofSegment) {
@@ -1916,10 +1919,11 @@ export default function App() {
             <span className="pill pill-demo">Hands-free MVP add-on</span>
           </div>
           <p className="mic-hint" style={{ marginTop: 0 }}>
-            Press once, then just talk naturally — no tapping per turn. The app first records a spoken recording
-            consent from both parties, prompts each party by voice, ends a turn after a short pause, switches
+            Press once, then just talk naturally — no tapping per turn. The app prompts each party by voice,
+            ends a turn after a short pause, switches
             language automatically, and assigns each segment by speech script (తెలుగు / ಕನ್ನಡ / देवनागरी / Latin)
-            or turn order. Audio is sealed locally as proof (SHA-256, on this device only — never uploaded);
+            or turn order. A red REC indicator stays visible at the bottom of the screen while recording.
+            Audio is sealed locally as proof (SHA-256, on this device only — never uploaded);
             assignment remains a suggestion — spoken readback and voice confirmation are the authority before
             anything can unlock.
           </p>
@@ -1941,6 +1945,11 @@ export default function App() {
             {ambientActive && (
               <span className="pill" role="status">
                 Listening for: {ambientExpected === 'customer' ? '🔵 Customer' : '🟠 Technician'} ({ambientLangFor(ambientExpected)})
+              </span>
+            )}
+            {ambientActive && (
+              <span className="pill pill-rec" role="status" aria-label="Recording on this device">
+                ● REC — on this device
               </span>
             )}
             {!capabilities.recognitionSupported && (
@@ -2567,6 +2576,12 @@ export default function App() {
           </div>
         </section>
       </main>
+
+      {ambientActive && (
+        <div className="rec-indicator" role="status" aria-label="Recording on this device">
+          <span className="rec-dot" aria-hidden="true" /> REC — recording on this device
+        </div>
+      )}
 
       <footer className="app-footer">
         PakkaBol · Built for doorstep clarity in Indian home repair · Zero API keys · Works in Chrome/Edge for live voice in te-IN / kn-IN
