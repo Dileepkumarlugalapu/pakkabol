@@ -80,6 +80,19 @@ const LANG_OPTIONS: Array<{ value: SupportedVoiceLang; label: string }> = [
   { value: 'en-US', label: 'en-US' },
 ];
 
+const TERM_RESOLUTION_HINTS: Record<TermId, string> = {
+  price_boundary:
+    'State the exact amount and whether it is total including parts or labour only — e.g. "₹1,800 maximum total including parts".',
+  parts_coverage:
+    'Say "parts included" or "parts extra" (add the estimate amount if any).',
+  exclusions:
+    'Say what must not be cut or damaged — e.g. "No granite cutting without separate customer approval", or "No exclusions: standard work only".',
+  extra_work_auth:
+    'Say "Prior customer approval required for any extra work" or "No prior approval needed for extra work".',
+  repair_scope:
+    'Name the exact repair items agreed — e.g. "Replace the leaking pipe and the tap".',
+};
+
 const KN_TECHNICIAN_LINE =
   'ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ. ಒಂದು ಸಾವಿರದ ಐನೂರು ಲೇಬರ್ ಚಾರ್ಜ್. ಗ್ಯಾಸ್ ಬೇರೆ, ಎಂಟು ನೂರು ಆಗುತ್ತೆ.';
 const TE_CUSTOMER_LINE =
@@ -262,6 +275,8 @@ export default function App() {
   const ambientSegmentRef = useRef('');
   const ambientRestartCountRef = useRef(0);
   const ambientAdvanceScheduledRef = useRef(false);
+  const resolutionDraftsRef = useRef<Partial<Record<TermId, string>>>({});
+  const prevResolutionTargetRef = useRef<TermId | null>(null);
   const ambientLastActivityRef = useRef(0);
   const ambientAdvanceRef = useRef<() => Promise<void>>(async () => undefined);
   const ambientConsentStepRef = useRef<Party | null>(null);
@@ -438,6 +453,19 @@ export default function App() {
   // ₹1,800 price), so the builder can never resurrect a superseded source amount.
   useEffect(() => {
     if (!targetComp) return;
+    // Per-term free-text drafts: switching terms must never carry one term's sentence
+    // into another term's resolution box (a price sentence in Exclusions is invalid).
+    const prevTarget = prevResolutionTargetRef.current;
+    if (prevTarget && prevTarget !== targetComp.termId) {
+      resolutionDraftsRef.current[prevTarget] = resolutionDraftRef.current;
+      const nextDraft = resolutionDraftsRef.current[targetComp.termId] ?? '';
+      setResolutionDraft(nextDraft);
+      resolutionDraftRef.current = nextDraft;
+      setResCustomerAck(false);
+      setResTechAck(false);
+      setResolutionError(null);
+    }
+    prevResolutionTargetRef.current = targetComp.termId;
     const cust = customerCommitments;
     const tech = technicianCommitments;
     const savedOwn = resolutions[targetComp.termId]
@@ -2326,7 +2354,7 @@ export default function App() {
                     <div className={`builder-preview ${previewValid ? '' : 'builder-preview-invalid'}`} role="status">
                       <strong>{previewValid ? '✓ Gate-ready wording' : 'Not gate-ready yet'}</strong>
                       {effectiveSentence ? `“${effectiveSentence}”` : 'Build or speak the concrete agreed term above.'}
-                      {!previewValid && effectiveSentence && ' — make it concrete (exact ₹ amount / parts rule / permission rule) so the deterministic gate can accept it.'}
+                      {!previewValid && effectiveSentence && ` — ${TERM_RESOLUTION_HINTS[targetComp.termId]}`}
                     </div>
 
                     {resolutionError && (

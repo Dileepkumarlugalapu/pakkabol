@@ -183,6 +183,60 @@ describe('No-Read Mode UI', () => {
     expect(container.textContent).toContain('5. Verified Job Card — Status: VERIFIED');
   });
 
+  it('keeps per-term resolution drafts separate and shows term-specific hints', async () => {
+    function setTextareaValue(el: HTMLTextAreaElement, value: string) {
+      const descriptor = Object.getOwnPropertyDescriptor(
+        window.HTMLTextAreaElement.prototype,
+        'value'
+      );
+      descriptor?.set?.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    await act(async () => {
+      root.render(<App />);
+    });
+    await act(async () => {
+      findButtonByText(container, 'Load Demo Sample').click();
+    });
+    await act(async () => {
+      findButtonByText(container, 'Speak or type freely').click();
+    });
+    const priceSentence = 'Maximum budget is ₹1,800, including parts.';
+    const area = () =>
+      container.querySelector(
+        'textarea[aria-label="Resolution statement"]'
+      ) as HTMLTextAreaElement;
+    await act(async () => {
+      setTextareaValue(area(), priceSentence);
+    });
+    expect(area().value).toBe(priceSentence);
+
+    // Switch to Exclusions: the price draft must NOT carry into the exclusions box.
+    const exclusionsChip = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Exclusions & Damage Restrictions'
+    );
+    await act(async () => {
+      exclusionsChip?.click();
+    });
+    expect(area().value).toBe('');
+
+    // Entering the price sentence under Exclusions shows the exclusions-specific hint.
+    await act(async () => {
+      setTextareaValue(area(), priceSentence);
+    });
+    expect(container.textContent).toContain('must not be cut or damaged');
+
+    // Switching back to Price restores its own draft, now gate-ready.
+    const priceChip = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Price & Coverage Boundary'
+    );
+    await act(async () => {
+      priceChip?.click();
+    });
+    expect(area().value).toBe(priceSentence);
+    expect(container.textContent).toContain('Gate-ready wording');
+  });
+
   it('renders the Ambient Conversation one-tap panel (disabled without speech recognition)', async () => {
     await act(async () => {
       root.render(<App />);
