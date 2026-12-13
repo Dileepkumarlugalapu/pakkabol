@@ -8,6 +8,7 @@ import {
   ConsentPrompt,
   createConsentPrompt,
   invalidateStaleConsents,
+  classifySpokenConsent,
   isSpokenAffirmative,
   submitConsentResponse,
   toPartyConfirmation,
@@ -260,6 +261,7 @@ export default function App() {
   });
   const ambientSegmentRef = useRef('');
   const ambientRestartCountRef = useRef(0);
+  const ambientAdvanceScheduledRef = useRef(false);
   const ambientLastActivityRef = useRef(0);
   const ambientAdvanceRef = useRef<() => Promise<void>>(async () => undefined);
   const ambientConsentStepRef = useRef<Party | null>(null);
@@ -818,8 +820,24 @@ export default function App() {
         (result) => {
           ambientLastActivityRef.current = Date.now();
           ambientRestartCountRef.current = 0;
+          const heard = result.transcript || result.interimTranscript;
+          // Finals are preferred, but Chrome often holds short answers ("Yes") as interim
+          // and never finalizes them promptly — fall back to the interim text as the segment.
           if (result.transcript) ambientSegmentRef.current = result.transcript;
+          else if (heard) ambientSegmentRef.current = heard;
           setAmbientLiveText(result.interimTranscript || result.transcript);
+          // Consent turns answer immediately on a clear yes/no — do not wait for silence.
+          if (ambientConsentStepRef.current && heard && !ambientAdvanceScheduledRef.current) {
+            const cls = classifySpokenConsent(heard);
+            if (cls === 'yes' || cls === 'no') {
+              ambientAdvanceScheduledRef.current = true;
+              ambientSegmentRef.current = heard;
+              window.setTimeout(() => {
+                ambientAdvanceScheduledRef.current = false;
+                void ambientAdvanceRef.current();
+              }, 600);
+            }
+          }
         },
         (msg) => {
           setSpeechError(msg);
@@ -858,7 +876,9 @@ export default function App() {
         ambientSegmentsRef.current[ambientSegmentsRef.current.length - 1]?.text ?? '';
       if (!assignment || !isSpokenAffirmative(segText)) {
         setSpeechError(
-          'Recording consent was not clearly given. Tap Start again after both parties clearly say yes to local recording.'
+          classifySpokenConsent(segText) === 'no'
+            ? 'Recording consent declined. Tap Start again only when both parties agree to local recording.'
+            : 'Recording consent was not clearly given. Tap Start again after both parties clearly say yes to local recording.'
         );
         stopAmbient(false);
         return;

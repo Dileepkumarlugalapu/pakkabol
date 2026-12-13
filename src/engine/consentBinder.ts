@@ -54,6 +54,22 @@ export function isSpokenAffirmative(text: string): boolean {
   return AFFIRMATIVE_RE.test(trimmed);
 }
 
+export type SpokenConsentClass = 'yes' | 'no' | 'unclear';
+
+/**
+ * Classifies a spoken consent response. Clear affirmatives -> 'yes', clear negatives -> 'no',
+ * deferrals/uncertainty/gibberish -> 'unclear'. Used for immediate ambient-consent decisions
+ * (including interim results, before speech recognition finalizes).
+ */
+export function classifySpokenConsent(text: string): SpokenConsentClass {
+  const trimmed = text.trim();
+  if (!trimmed) return 'unclear';
+  if (UNCERTAIN_RE.test(trimmed)) return 'unclear';
+  if (AFFIRMATIVE_RE.test(trimmed) && !NEGATIVE_RE.test(trimmed)) return 'yes';
+  if (NEGATIVE_RE.test(trimmed)) return 'no';
+  return 'unclear';
+}
+
 export function createConsentPrompt(params: {
   promptId: string;
   party: Party;

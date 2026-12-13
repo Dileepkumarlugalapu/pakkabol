@@ -276,7 +276,7 @@ export class BrowserTTSAdapter implements SpeechOutputAdapter {
       };
       utterance.onend = () => finish(true);
       utterance.onerror = () => finish(false);
-      const timeoutMs = Math.min(45000, Math.max(4000, expanded.length * 220));
+      const timeoutMs = Math.min(15000, Math.max(3500, expanded.length * 130));
       setTimeout(() => finish(true), timeoutMs);
       catalog.speak(utterance);
     });

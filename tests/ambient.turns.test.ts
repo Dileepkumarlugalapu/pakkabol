@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSpokenAffirmative } from '../src/engine/consentBinder';
+import { classifySpokenConsent, isSpokenAffirmative } from '../src/engine/consentBinder';
 import {
   AmbientPartyConfig,
   AmbientTurnState,
@@ -65,6 +65,17 @@ describe('Ambient turn assignment (one-tap continuous capture)', () => {
     for (const no of ['yes maybe', 'not now', 'later', 'haan ruko', 'no']) {
       expect(isSpokenAffirmative(no), no).toBe(false);
     }
+  });
+
+  it('classifies spoken consent from interim-style short answers', () => {
+    expect(classifySpokenConsent('Yes')).toBe('yes');
+    expect(classifySpokenConsent('हाँ')).toBe('yes');
+    expect(classifySpokenConsent('అవును')).toBe('yes');
+    expect(classifySpokenConsent('No')).toBe('no');
+    expect(classifySpokenConsent('नहीं')).toBe('no');
+    expect(classifySpokenConsent('yes maybe')).toBe('unclear');
+    expect(classifySpokenConsent('the weather is nice')).toBe('unclear');
+    expect(classifySpokenConsent('')).toBe('unclear');
   });
 
   it('Devanagari segment assigns to the Hindi party', () => {
