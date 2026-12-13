@@ -747,6 +747,7 @@ export default function App() {
       ambientTurnStateRef.current
     );
     ambientTurnStateRef.current = assignment.nextState;
+    ambientRestartCountRef.current = 0;
     const endMs =
       ambientRecBaseMsRef.current + (performance.now() - ambientTurnStartPerfRef.current);
     const seg: ProofSegment = {
@@ -828,7 +829,7 @@ export default function App() {
           // Unexpected recognition end (Chrome idle/network drop): restart this turn a
           // bounded number of times instead of silently dying while UI says "listening".
           if (!ambientActiveRef.current) return;
-          if (ambientRestartCountRef.current >= 3) {
+          if (ambientRestartCountRef.current >= 10) {
             setSpeechError(
               'Speech recognition ended unexpectedly. Tap Start conversation to try again.'
             );
@@ -1043,7 +1044,7 @@ export default function App() {
         ambientConsentStepRef.current &&
         ambientLastActivityRef.current > 0 &&
         !ambientSegmentRef.current.trim() &&
-        Date.now() - ambientLastActivityRef.current > 12000
+        Date.now() - ambientLastActivityRef.current > 25000
       ) {
         setSpeechError(
           'Recording consent timed out — nobody spoke. Tap Start again when both parties are ready.'
