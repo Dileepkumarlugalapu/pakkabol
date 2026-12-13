@@ -1415,8 +1415,8 @@ export default function App() {
             onSpeak={() => startVoiceFor('customer')}
             interimText={recordingParty === 'customer' ? interimText : ''}
             tags={[
-              `Scope: ${customerCommitments.work.repairItems.value.join(', ') || '—'}`,
-              `Exclusions: ${customerCommitments.work.exclusions.value.join(', ') || '—'}`,
+              `Scope: ${customerCommitments.work.repairItems.value.map((v) => v.replace(/_/g, ' ')).join(', ') || '—'}`,
+              `Exclusions: ${customerCommitments.work.exclusions.value.map((v) => v.replace(/_/g, ' ')).join(', ') || '—'}`,
               `Price: ${customerCommitments.price.amount.value !== null ? `₹${customerCommitments.price.amount.value} (${customerCommitments.price.basis.value})` : '—'}`,
             ]}
             extraButtons={
@@ -1442,8 +1442,8 @@ export default function App() {
             onSpeak={() => startVoiceFor('technician')}
             interimText={recordingParty === 'technician' ? interimText : ''}
             tags={[
-              `Scope: ${technicianCommitments.work.repairItems.value.join(', ') || '—'}`,
-              `May Cut/Alter: ${technicianCommitments.work.allowedActions.value.join(', ') || '—'}`,
+              `Scope: ${technicianCommitments.work.repairItems.value.map((v) => v.replace(/_/g, ' ')).join(', ') || '—'}`,
+              `May Cut/Alter: ${technicianCommitments.work.allowedActions.value.map((v) => v.replace(/_/g, ' ')).join(', ') || '—'}`,
               `Price: ${technicianCommitments.price.amount.value !== null ? `₹${technicianCommitments.price.amount.value} (${technicianCommitments.price.basis.value})` : '—'}`,
             ]}
             extraButtons={

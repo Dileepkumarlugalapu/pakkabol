@@ -160,6 +160,8 @@ body {
   font-size: 0.84rem; font-weight: 700; color: var(--muted); text-align: center; box-shadow: 0 2px 8px rgba(19,26,42,0.05);
 }
 .step-pill.step-active { border-color: var(--customer); background: var(--customer-bg); color: var(--customer); }
+/* Anchored sections must clear the sticky stepper when scrolled into view (guided demo + in-page navigation). */
+#parties-section, #compare-section, #resolve-section, #receipt-section { scroll-margin-top: 96px; }
 .step-pill.step-done { border-color: var(--agreed); background: var(--agreed-bg); color: var(--agreed); }
 
 /* ---------- Party panels ---------- */
