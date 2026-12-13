@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import {
+  AmbientPartyConfig,
+  AmbientTurnState,
+  assignSegment,
+  detectSegmentLang,
+} from '../src/engine/ambientTurns';
+
+const EN_TE: [AmbientPartyConfig, AmbientPartyConfig] = [
+  { party: 'customer', lang: 'en-IN' },
+  { party: 'technician', lang: 'te-IN' },
+];
+const EN_EN: [AmbientPartyConfig, AmbientPartyConfig] = [
+  { party: 'customer', lang: 'en-IN' },
+  { party: 'technician', lang: 'en-US' },
+];
+
+describe('Ambient turn assignment (one-tap continuous capture)', () => {
+  it('detects script family from Unicode ranges', () => {
+    expect(detectSegmentLang('Replace the leaking pipe')).toBe('en-IN');
+    expect(detectSegmentLang('పైపు మార్చాలి')).toBe('te-IN');
+    expect(detectSegmentLang('ಗ್ಯಾಸ್ ರೀಫಿಲ್ ಮಾಡ್ತೀನಿ')).toBe('kn-IN');
+    expect(detectSegmentLang('पाइप बदलना है')).toBe('hi-IN');
+    expect(detectSegmentLang('1500')).toBeNull();
+  });
+
+  it('script match wins over alternation (Telugu segment -> technician even when customer is next)', () => {
+    const res = assignSegment('పైపు మార్చాలి, వెయ్యి ఐదు వందలు', EN_TE, {
+      nextParty: 'customer',
+      counts: { customer: 0, technician: 0 },
+    });
+    expect(res.party).toBe('technician');
+    expect(res.by).toBe('script');
+    expect(res.detectedLang).toBe('te-IN');
+    expect(res.nextState.nextParty).toBe('customer');
+    expect(res.nextState.counts.technician).toBe(1);
+  });
+
+  it('Latin segment assigns to the English party by script', () => {
+    const res = assignSegment('Total 1500 including parts', EN_TE, {
+      nextParty: 'technician',
+      counts: { customer: 0, technician: 0 },
+    });
+    expect(res.party).toBe('customer');
+    expect(res.by).toBe('script');
+  });
+
+  it('same-language pairs fall back to strict alternation', () => {
+    let state: AmbientTurnState = { nextParty: 'customer', counts: { customer: 0, technician: 0 } };
+    const seq: string[] = [];
+    for (const text of ['Replace the pipe', 'Fifteen hundred labour only', 'Ask me first']) {
+      const res = assignSegment(text, EN_EN, state);
+      seq.push(`${res.party}:${res.by}`);
+      state = res.nextState;
+    }
+    expect(seq).toEqual(['customer:alternation', 'technician:alternation', 'customer:alternation']);
+    expect(state.counts).toEqual({ customer: 2, technician: 1 });
+  });
+
+  it('Devanagari segment assigns to the Hindi party', () => {
+    const res = assignSegment(
+      'पंद्रह सौ केवल लेबर है',
+      [
+        { party: 'customer' as const, lang: 'en-IN' as const },
+        { party: 'technician' as const, lang: 'hi-IN' as const },
+      ],
+      { nextParty: 'customer', counts: { customer: 0, technician: 0 } }
+    );
+    expect(res.party).toBe('technician');
+    expect(res.detectedLang).toBe('hi-IN');
+  });
+});

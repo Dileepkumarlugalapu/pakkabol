@@ -20,6 +20,8 @@ In Indian home repair, nobody signs anything. The customer and the technician ag
 
 Same number. Opposite meaning. PakkaBol extracts both people's commitments, compares five critical terms with evidence quotes, speaks a neutral clarification in both languages, and keeps the **Verified Job Card locked** until every term genuinely agrees *and* both parties confirm the exact words.
 
+**Same pattern, bigger stakes — village money lending.** A borrower takes ₹50,000 verbally from a village money lender: the amount is agreed, but interest per month, tenure and repayment are spoken once — often across dialects, almost never written. The borrower (frequently illiterate) cannot re-read the terms; when repayment is demanded, the lender's memory of amount and interest wins and cheating becomes undetectable. Home repair is PakkaBol's first vertical; verbal lending is the first adjacent vertical — it needs loan terms (principal / interest / tenure) added to the schema, so it is roadmap, honestly not claimed as built.
+
 ## Built for users who cannot read
 
 Most doorstep users can't use a text app — so PakkaBol must not require reading. **No-Read Mode** (hero toggle) makes the whole flow hearable:
@@ -86,7 +88,7 @@ docker compose up --build     # http://localhost:3000 — no .env, no keys
 ```bash
 npm install
 npm run dev                   # http://localhost:3000
-npm test                      # 189 tests: semantic, Indic, voice, adversarial, UI, workflow
+npm test                      # 195 tests: semantic, Indic, voice, adversarial, UI, workflow
 npm run build                 # typecheck + production build
 ```
 
@@ -119,4 +121,4 @@ Recommended browser: **Google Chrome / Edge** for live `te-IN` / `kn-IN` recogni
 
 ## Tests
 
-189 passing (156 pre-Round-3 suites preserved + 15 Round-3 upgrade tests covering Hindi, new trades, gallery fixtures, builder round-trips, intervention resurfacing, scripted voice consent and real clip files + 4 No-Read Mode tests + 13 audit-regression tests covering the false-VERIFIED hardening + 1 history re-verify test). CI runs `npm test && npm run build` on every push (Node 22).
+195 passing (156 pre-Round-3 suites preserved + 15 Round-3 upgrade tests covering Hindi, new trades, gallery fixtures, builder round-trips, intervention resurfacing, scripted voice consent and real clip files + 4 No-Read Mode tests + 13 audit-regression tests covering the false-VERIFIED hardening + 1 history re-verify test + 6 Ambient Mode tests). CI runs `npm test && npm run build` on every push (Node 22).

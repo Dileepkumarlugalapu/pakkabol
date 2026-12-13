@@ -284,6 +284,12 @@ body {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 
+/* ---------- Ambient Conversation (one-tap continuous capture) ---------- */
+.ambient-card { border-top: 5px solid var(--saffron); margin-bottom: 16px; }
+.ambient-start { min-height: 64px; font-size: 1.12rem; padding: 14px 26px; }
+.ambient-log { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ambient-seg { background: #f9f7f1; border-radius: 8px; padding: 8px 10px; font-size: 0.9rem; }
+
 /* ---------- No-Read Mode (illiterate-first): sound + colour + size carry the meaning ---------- */
 .no-read-mode .gallery,
 .no-read-mode .explainer,

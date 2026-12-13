@@ -23,6 +23,7 @@ const ALL_KEYS: NoReadPromptKey[] = [
   'gateVerified',
   'confirmAsk',
   'listenTerms',
+  'yourTurn',
 ];
 
 describe('No-Read Mode prompts (illiterate-first spoken lines)', () => {
@@ -179,5 +180,15 @@ describe('No-Read Mode UI', () => {
       findButtonByText(container, 'Re-run this job').click();
     });
     expect(container.textContent).toContain('5. Verified Job Card — Status: VERIFIED');
+  });
+
+  it('renders the Ambient Conversation one-tap panel (disabled without speech recognition)', async () => {
+    await act(async () => {
+      root.render(<App />);
+    });
+    expect(container.textContent).toContain('Ambient Conversation — one tap, both voices');
+    const startBtn = findButtonByText(container, 'Start conversation');
+    // jsdom has no SpeechRecognition, so ambient capture must be honestly disabled.
+    expect(startBtn.disabled).toBe(true);
   });
 });

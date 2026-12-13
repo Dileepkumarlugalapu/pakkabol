@@ -10,7 +10,8 @@ export type NoReadPromptKey =
   | 'gateClarification'
   | 'gateVerified'
   | 'confirmAsk'
-  | 'listenTerms';
+  | 'listenTerms'
+  | 'yourTurn';
 
 /**
  * Short, simple spoken sentences for users who cannot read the screen.
@@ -29,6 +30,7 @@ const PROMPTS: Record<string, Record<NoReadPromptKey, string>> = {
     gateVerified: 'Done. Both people confirmed. You may start the work.',
     confirmAsk: 'Please confirm the agreement. Say yes or no.',
     listenTerms: 'Listen carefully to both sides.',
+    yourTurn: 'Your turn. Please speak now.',
   },
   hi: {
     agreed: 'सहमत। दोनों ने एक ही बात कही।',
@@ -41,6 +43,7 @@ const PROMPTS: Record<string, Record<NoReadPromptKey, string>> = {
     gateVerified: 'हो गया। दोनों ने पुष्टि की। आप काम शुरू कर सकते हैं।',
     confirmAsk: 'कृपया समझौते की पुष्टि करें। हाँ या नहीं कहें।',
     listenTerms: 'दोनों पक्षों को ध्यान से सुनें।',
+    yourTurn: 'आपकी बारी। अब बोलिए।',
   },
   te: {
     agreed: 'అంగీకారం. ఇద్దరూ ఒకే మాట చెప్పారు.',
@@ -53,6 +56,7 @@ const PROMPTS: Record<string, Record<NoReadPromptKey, string>> = {
     gateVerified: 'అయిపోయింది. ఇద్దరూ ధృవీకరించారు. ఇప్పుడు పని ప్రారంభించవచ్చు.',
     confirmAsk: 'దయచేసి ఒప్పందాన్ని ధృవీకరించండి. అవును లేదా కాదు అని చెప్పండి.',
     listenTerms: 'ఇద్దరి మాటలు జాగ్రత్తగా వినండి.',
+    yourTurn: 'మీ వంతు. ఇప్పుడు మాట్లాడండి.',
   },
   kn: {
     // PENDING_NATIVE_REVIEW
@@ -66,6 +70,7 @@ const PROMPTS: Record<string, Record<NoReadPromptKey, string>> = {
     gateVerified: 'ಆಯಿತು. ಇಬ್ಬರೂ ದೃಢಪಡಿಸಿದರು. ಈಗ ಕೆಲಸ ಪ್ರಾರಂಭಿಸಬಹುದು.',
     confirmAsk: 'ದಯವಿಟ್ಟು ಒಪ್ಪಂದವನ್ನು ದೃಢಪಡಿಸಿ. ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ.',
     listenTerms: 'ಇಬ್ಬರ ಮಾತುಗಳನ್ನು ಜಾಗ್ರತೆಯಿಂದ ಕೇಳಿ.',
+    yourTurn: 'ನಿಮ್ಮ ಸರದಿ. ಈಗ ಮಾತನಾಡಿ.',
   },
 };
 

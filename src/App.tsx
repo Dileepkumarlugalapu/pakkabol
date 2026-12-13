@@ -25,6 +25,7 @@ import {
   previewResolutionValidity,
   ResolutionBuilderInput,
 } from './engine/resolutionBuilder';
+import { assignSegment, AmbientTurnState } from './engine/ambientTurns';
 import { Party, ResolutionRecord, TermComparison, TermId } from './engine/schema';
 import { formatBilingualInterventionPair } from './voice/bilingualIntervention';
 import {
@@ -223,6 +224,12 @@ export default function App() {
   const [guidedCaption, setGuidedCaption] = useState<string | null>(null);
   const [guidedStepLabel, setGuidedStepLabel] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
+  const [ambientActive, setAmbientActive] = useState(false);
+  const [ambientExpected, setAmbientExpected] = useState<Party>('customer');
+  const [ambientLiveText, setAmbientLiveText] = useState('');
+  const [ambientLog, setAmbientLog] = useState<
+    Array<{ party: Party; text: string; by: 'script' | 'alternation' }>
+  >([]);
 
   const voiceRef = useRef<SpeechInputAdapter | null>(null);
   const customerTranscriptRef = useRef(customerTranscript);
@@ -236,12 +243,22 @@ export default function App() {
   const noReadTermSpokenRef = useRef('');
   const noReadGateSpokenRef = useRef('');
   const noReadConsentSpokenRef = useRef<string | null>(null);
+  const ambientActiveRef = useRef(false);
+  const ambientExpectedRef = useRef<Party>('customer');
+  const ambientTurnStateRef = useRef<AmbientTurnState>({
+    nextParty: 'customer',
+    counts: { customer: 0, technician: 0 },
+  });
+  const ambientSegmentRef = useRef('');
+  const ambientLastActivityRef = useRef(0);
+  const ambientAdvanceRef = useRef<() => Promise<void>>(async () => undefined);
   customerTranscriptRef.current = customerTranscript;
   technicianTranscriptRef.current = technicianTranscript;
   resolutionDraftRef.current = resolutionDraft;
   resolutionsRef.current = resolutions;
   consentsRef.current = consents;
   activeConsentPromptRef.current = activeConsentPrompt;
+  ambientAdvanceRef.current = advanceAmbientTurn;
 
   const ttsRef = useRef<BrowserTTSAdapter | null>(null);
   if (!ttsRef.current && typeof window !== 'undefined') {
@@ -672,6 +689,118 @@ export default function App() {
     }
   }
 
+  // --- Ambient Conversation Mode (one-tap continuous capture) ---
+  // Press once: the app prompts each party by voice, listens with that party's pinned
+  // language, ends the turn after ~1.8s of silence, assigns the segment (script match
+  // first, turn alternation otherwise), then prompts the next party. No per-turn tapping.
+  function ambientLangFor(party: Party): SupportedVoiceLang {
+    return party === 'customer' ? customerLang : technicianLang;
+  }
+
+  function flushAmbientSegment(): ReturnType<typeof assignSegment> | null {
+    const text = ambientSegmentRef.current.trim();
+    if (!text) return null;
+    const assignment = assignSegment(
+      text,
+      [
+        { party: 'customer', lang: customerLang },
+        { party: 'technician', lang: technicianLang },
+      ],
+      ambientTurnStateRef.current
+    );
+    ambientTurnStateRef.current = assignment.nextState;
+    if (assignment.party === 'customer') {
+      updateCustomerTranscript([customerTranscriptRef.current.trim(), text].filter(Boolean).join(' '));
+    } else {
+      updateTechnicianTranscript([technicianTranscriptRef.current.trim(), text].filter(Boolean).join(' '));
+    }
+    setAmbientLog((prev) =>
+      [...prev, { party: assignment.party, text, by: assignment.by }].slice(-8)
+    );
+    ambientSegmentRef.current = '';
+    setAmbientLiveText('');
+    return assignment;
+  }
+
+  async function startAmbientTurn(party: Party) {
+    if (!ambientActiveRef.current) return;
+    setAmbientExpected(party);
+    ambientExpectedRef.current = party;
+    if (voiceRef.current) {
+      voiceRef.current.stop();
+      voiceRef.current = null;
+    }
+    const lang = ambientLangFor(party);
+    // Prompt BEFORE opening the mic so the spoken prompt is never transcribed.
+    await speakText(getNoReadText(lang, 'yourTurn'), lang);
+    if (!ambientActiveRef.current) return;
+    ambientSegmentRef.current = '';
+    ambientLastActivityRef.current = Date.now();
+    const adapter = new BrowserSpeechAdapter(lang, undefined, confidencePolicy);
+    voiceRef.current = adapter;
+    try {
+      adapter.start(
+        (result) => {
+          ambientLastActivityRef.current = Date.now();
+          if (result.transcript) ambientSegmentRef.current = result.transcript;
+          setAmbientLiveText(result.interimTranscript || result.transcript);
+        },
+        (msg) => {
+          setSpeechError(msg);
+          stopAmbient(false);
+        },
+        () => {}
+      );
+    } catch {
+      setSpeechError('Could not start microphone capture. Check browser permissions.');
+      stopAmbient(false);
+    }
+  }
+
+  async function advanceAmbientTurn() {
+    if (!ambientActiveRef.current) return;
+    const assignment = flushAmbientSegment();
+    const nextParty = assignment ? assignment.nextState.nextParty : ambientExpectedRef.current;
+    await startAmbientTurn(nextParty);
+  }
+
+  function stopAmbient(flush = true) {
+    ambientActiveRef.current = false;
+    setAmbientActive(false);
+    if (voiceRef.current) {
+      voiceRef.current.stop();
+      voiceRef.current = null;
+    }
+    if (flush) flushAmbientSegment();
+    setAmbientLiveText('');
+  }
+
+  async function startAmbient() {
+    stopActiveVoice();
+    stopGuided();
+    setSpeechError(null);
+    ambientActiveRef.current = true;
+    setAmbientActive(true);
+    ambientTurnStateRef.current = { nextParty: 'customer', counts: { customer: 0, technician: 0 } };
+    setAmbientLog([]);
+    await startAmbientTurn('customer');
+  }
+
+  // Silence watcher: close the current turn after ~1.8s without speech activity.
+  useEffect(() => {
+    if (!ambientActive) return;
+    const id = window.setInterval(() => {
+      if (!ambientActiveRef.current) return;
+      if (
+        ambientSegmentRef.current.trim() &&
+        Date.now() - ambientLastActivityRef.current > 1800
+      ) {
+        void ambientAdvanceRef.current();
+      }
+    }, 300);
+    return () => window.clearInterval(id);
+  }, [ambientActive]);
+
   // Alt+1 / Alt+2 / Alt+3: hands-free doorstep shortcuts (works alongside Wispr Flow).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -737,6 +866,7 @@ export default function App() {
   }
 
   function loadScenarioData(scenario: DemoScenario) {
+    stopAmbient(false);
     stopActiveVoice();
     setSpeechError(null);
     setLowConfidencePrompt(null);
@@ -811,6 +941,7 @@ export default function App() {
 
   function resetAll() {
     stopGuided();
+    stopAmbient(false);
     stopActiveVoice();
     setSpeechError(null);
     setLowConfidencePrompt(null);
@@ -1457,6 +1588,56 @@ export default function App() {
               </>
             }
           />
+        </section>
+
+        <section className="card ambient-card" aria-label="Ambient conversation mode">
+          <div className="party-header">
+            <h2>🎙 Ambient Conversation — one tap, both voices</h2>
+            <span className="pill pill-demo">Hands-free MVP add-on</span>
+          </div>
+          <p className="mic-hint" style={{ marginTop: 0 }}>
+            Press once, then just talk naturally — no tapping per turn. The app prompts each party by voice,
+            ends a turn after a short pause, switches language automatically, and assigns each segment by speech
+            script (తెలుగు / ಕನ್ನಡ / देवनागरी / Latin) or turn order. Assignment is a suggestion — the spoken
+            readback below and voice confirmation remain the authority before anything can unlock.
+          </p>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            {ambientActive ? (
+              <button type="button" className="btn btn-record ambient-start" onClick={() => stopAmbient(true)}>
+                ■ Stop conversation (finish and compare)
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-saffron ambient-start"
+                onClick={() => void startAmbient()}
+                disabled={!capabilities.recognitionSupported}
+              >
+                🎙 Start conversation — tap once, then talk
+              </button>
+            )}
+            {ambientActive && (
+              <span className="pill" role="status">
+                Listening for: {ambientExpected === 'customer' ? '🔵 Customer' : '🟠 Technician'} ({ambientLangFor(ambientExpected)})
+              </span>
+            )}
+            {!capabilities.recognitionSupported && (
+              <span className="mic-hint">Live mic unavailable in this browser — use Wispr Flow above, clips, or type.</span>
+            )}
+          </div>
+          {ambientActive && ambientLiveText && (
+            <div className="interim">Hearing ({ambientExpected}): {ambientLiveText}</div>
+          )}
+          {ambientLog.length > 0 && (
+            <div className="ambient-log" aria-label="Captured conversation segments">
+              {ambientLog.map((seg, i) => (
+                <div key={i} className="ambient-seg">
+                  <strong>{seg.party === 'customer' ? '🔵 Customer' : '🟠 Technician'}:</strong> {seg.text}{' '}
+                  <span className="tag">{seg.by === 'script' ? 'by script' : 'by turn'}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         {hasBothStatements && (
