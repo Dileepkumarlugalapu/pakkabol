@@ -436,6 +436,12 @@ const GENERIC_STOP_HEADS = new Set([
   'extra',
   'some',
   'any',
+  'under',
+  'over',
+  'below',
+  'above',
+  'for',
+  'within',
 ]);
 
 const GENERIC_CUT_WORDS = new Set([
@@ -472,7 +478,10 @@ function slugifyRepairNoun(phrase: string): string | null {
     if (words.length > 0 && GENERIC_CUT_WORDS.has(w)) break;
     words.push(w.replace(/^-+|-+$/g, ''));
   }
-  while (words.length > 0 && ['the', 'a', 'an', 'my', 'our', 'please'].includes(words[0])) {
+  while (
+    words.length > 0 &&
+    ['the', 'a', 'an', 'my', 'our', 'please', 'and'].includes(words[0])
+  ) {
     words.shift();
   }
   if (words.length === 0 || words.length > 4) return null;
@@ -601,7 +610,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
       prevEffectiveRepairVerb &&
       !isNegated &&
       !isConditional &&
-      !PRICE_CONTEXT_RE.test(clause) &&
+      REPAIR_TARGETS.some((t) => t.patterns.some((p) => p.test(clause))) &&
       clause.trim().split(/\s+/).length <= 4;
     const effectiveRepairVerb: boolean =
       ownRepairVerb || isListContinuation || genericTag !== null;
@@ -624,15 +633,16 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
           }
         }
       }
-      if (!matchedKnownTarget && genericTag) {
-        uniquePush(repairItems, genericTag);
+      const genericTagToAdd = genericTag;
+      if (!matchedKnownTarget && genericTagToAdd) {
+        uniquePush(repairItems, genericTagToAdd);
         uniquePush(repairSources, clause);
         if (isConditional) {
           hasConditionalRepair = true;
-          conditionalRepairTags.add(genericTag);
+          conditionalRepairTags.add(genericTagToAdd);
         } else {
           hasExplicitRepair = true;
-          explicitRepairTags.add(genericTag);
+          explicitRepairTags.add(genericTagToAdd);
         }
       }
     }

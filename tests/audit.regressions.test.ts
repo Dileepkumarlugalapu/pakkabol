@@ -322,6 +322,26 @@ describe('Final sweep: natural bathroom-list scope, American labor charges, capp
     expect(comps.find((c) => c.termId === 'price_boundary')?.state).toBe('CONFLICT');
   });
 
+  it('captures basin when it is fused with the price phrase ("and basin under ₹1,500")', () => {
+    const cust = extractCommitments(
+      'customer',
+      'I need to replace bathroom tiles, tap, and basin under ₹1,500.'
+    );
+    expect(cust.work.repairItems.value).toContain('tile_replacement');
+    expect(cust.work.repairItems.value).toContain('tap_replacement');
+    expect(cust.work.repairItems.value).toContain('sink_repair');
+    const tech = extractCommitments(
+      'technician',
+      'I can only change bathroom tiles and basin for ₹1,500, and parts cost extra.'
+    );
+    expect(tech.work.repairItems.value).toContain('tile_replacement');
+    expect(tech.work.repairItems.value).toContain('sink_repair');
+    expect(tech.price.amount.value).toBe(1500);
+    const comps = compareCommitments(cust, tech);
+    // Technician did not offer the tap -> scope must conflict, not silently agree.
+    expect(comps.find((c) => c.termId === 'repair_scope')?.state).toBe('CONFLICT');
+  });
+
   it('accepts the natural capped-total resolution sentence dictated by voice', () => {
     const comps = compsFor(CUST, TECH);
     const price = comps.find((c) => c.termId === 'price_boundary')!;
