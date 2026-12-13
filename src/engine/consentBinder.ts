@@ -42,6 +42,18 @@ const NEGATIVE_RE =
 const UNCERTAIN_RE =
   /\b(?:not\s+now|not\s+yet|maybe|perhaps|later|wait|hold\s+on|ruko|ruk\s+jao|baad\s+mein|abhi\s+nahi|abhi\s+nahin|kal|tomorrow|unsure|not\s+sure|think\s+about|let\s+me\s+(?:see|think)|hmm)\b|रुको|ठहरो|बाद\s+में|अभी\s+नहीं|తర్వాత|ఆగు|ಕಾಯಿ|ಈಗ\s+ಬೇಡ/i;
 
+/**
+ * True only for a clear spoken affirmative ("yes", "हाँ", "అవును", "ಹೌದು", …) with no
+ * deferral/uncertainty or negative tokens. Used for recording-consent capture in Ambient Mode.
+ */
+export function isSpokenAffirmative(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (UNCERTAIN_RE.test(trimmed)) return false;
+  if (NEGATIVE_RE.test(trimmed)) return false;
+  return AFFIRMATIVE_RE.test(trimmed);
+}
+
 export function createConsentPrompt(params: {
   promptId: string;
   party: Party;

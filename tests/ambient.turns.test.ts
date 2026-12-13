@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isSpokenAffirmative } from '../src/engine/consentBinder';
 import {
   AmbientPartyConfig,
   AmbientTurnState,
@@ -55,6 +56,15 @@ describe('Ambient turn assignment (one-tap continuous capture)', () => {
     }
     expect(seq).toEqual(['customer:alternation', 'technician:alternation', 'customer:alternation']);
     expect(state.counts).toEqual({ customer: 2, technician: 1 });
+  });
+
+  it('spoken recording-consent check accepts clear yes in all scripts, rejects waffle', () => {
+    for (const yes of ['Yes', 'हाँ', 'అవును', 'ಹೌದು', 'okay']) {
+      expect(isSpokenAffirmative(yes), yes).toBe(true);
+    }
+    for (const no of ['yes maybe', 'not now', 'later', 'haan ruko', 'no']) {
+      expect(isSpokenAffirmative(no), no).toBe(false);
+    }
   });
 
   it('Devanagari segment assigns to the Hindi party', () => {

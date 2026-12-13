@@ -8,9 +8,18 @@ import {
   ConsentPrompt,
   createConsentPrompt,
   invalidateStaleConsents,
+  isSpokenAffirmative,
   submitConsentResponse,
   toPartyConfirmation,
 } from './engine/consentBinder';
+import {
+  computeProofSessionHash,
+  deleteProofSession,
+  listProofSessions,
+  ProofSegment,
+  ProofSession,
+  saveProofSession,
+} from './voice/proofStore';
 import { DemoScenario, FROZEN_KITCHEN_PIPE_DEMO, SCENARIO_GALLERY } from './engine/demoScenarios';
 import { extractCommitments } from './engine/extractor';
 import { buildNeutralQuestion, selectNextIntervention } from './engine/intervention';
@@ -252,6 +261,21 @@ export default function App() {
   const ambientSegmentRef = useRef('');
   const ambientLastActivityRef = useRef(0);
   const ambientAdvanceRef = useRef<() => Promise<void>>(async () => undefined);
+  const ambientConsentStepRef = useRef<Party | null>(null);
+  const ambientSegmentsRef = useRef<ProofSegment[]>([]);
+  const ambientRecorderRef = useRef<{
+    recorder: MediaRecorder;
+    stream: MediaStream;
+    chunks: BlobPart[];
+  } | null>(null);
+  const ambientRecBaseMsRef = useRef(0);
+  const ambientTurnStartPerfRef = useRef(0);
+  const ambientSegmentStartMsRef = useRef(0);
+  const proofPlayEndSecRef = useRef<number | null>(null);
+  const proofAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [proofSession, setProofSession] = useState<ProofSession | null>(null);
+  const [savedProofSessions, setSavedProofSessions] = useState<ProofSession[]>([]);
+  const [proofAudioUrl, setProofAudioUrl] = useState<string | null>(null);
   customerTranscriptRef.current = customerTranscript;
   technicianTranscriptRef.current = technicianTranscript;
   resolutionDraftRef.current = resolutionDraft;
@@ -527,6 +551,17 @@ export default function App() {
     };
   }, []);
 
+  // Load locally saved proof recordings (IndexedDB) once on mount.
+  useEffect(() => {
+    let alive = true;
+    void listProofSessions().then((list) => {
+      if (alive) setSavedProofSessions(list);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (pendingRecovery) return;
     saveSessionState({
@@ -697,7 +732,9 @@ export default function App() {
     return party === 'customer' ? customerLang : technicianLang;
   }
 
-  function flushAmbientSegment(): ReturnType<typeof assignSegment> | null {
+  function flushAmbientSegment(
+    kind: 'consent' | 'conversation' = 'conversation'
+  ): ReturnType<typeof assignSegment> | null {
     const text = ambientSegmentRef.current.trim();
     if (!text) return null;
     const assignment = assignSegment(
@@ -709,10 +746,25 @@ export default function App() {
       ambientTurnStateRef.current
     );
     ambientTurnStateRef.current = assignment.nextState;
-    if (assignment.party === 'customer') {
-      updateCustomerTranscript([customerTranscriptRef.current.trim(), text].filter(Boolean).join(' '));
-    } else {
-      updateTechnicianTranscript([technicianTranscriptRef.current.trim(), text].filter(Boolean).join(' '));
+    const endMs =
+      ambientRecBaseMsRef.current + (performance.now() - ambientTurnStartPerfRef.current);
+    const seg: ProofSegment = {
+      party: assignment.party,
+      kind,
+      text,
+      startMs: ambientSegmentStartMsRef.current,
+      endMs,
+      by: assignment.by,
+    };
+    ambientSegmentsRef.current = [...ambientSegmentsRef.current, seg];
+    ambientRecBaseMsRef.current = endMs;
+    // Consent segments are proof only — they never enter the agreement transcripts.
+    if (kind === 'conversation') {
+      if (assignment.party === 'customer') {
+        updateCustomerTranscript([customerTranscriptRef.current.trim(), text].filter(Boolean).join(' '));
+      } else {
+        updateTechnicianTranscript([technicianTranscriptRef.current.trim(), text].filter(Boolean).join(' '));
+      }
     }
     setAmbientLog((prev) =>
       [...prev, { party: assignment.party, text, by: assignment.by }].slice(-8)
@@ -722,7 +774,10 @@ export default function App() {
     return assignment;
   }
 
-  async function startAmbientTurn(party: Party) {
+  async function startAmbientTurn(
+    party: Party,
+    kind: 'consent' | 'conversation' = 'conversation'
+  ) {
     if (!ambientActiveRef.current) return;
     setAmbientExpected(party);
     ambientExpectedRef.current = party;
@@ -731,11 +786,29 @@ export default function App() {
       voiceRef.current = null;
     }
     const lang = ambientLangFor(party);
-    // Prompt BEFORE opening the mic so the spoken prompt is never transcribed.
-    await speakText(getNoReadText(lang, 'yourTurn'), lang);
+    // Pause proof recording while the app speaks its prompt, then resume for the reply —
+    // recorded timeline therefore contains only the parties' voices, in order.
+    const rec = ambientRecorderRef.current;
+    if (rec) {
+      try {
+        rec.recorder.pause();
+      } catch {
+        // Recorder may already be inactive on exotic browsers — resume below is guarded too.
+      }
+    }
+    await speakText(getNoReadText(lang, kind === 'consent' ? 'recordConsent' : 'yourTurn'), lang);
     if (!ambientActiveRef.current) return;
     ambientSegmentRef.current = '';
     ambientLastActivityRef.current = Date.now();
+    ambientTurnStartPerfRef.current = performance.now();
+    ambientSegmentStartMsRef.current = ambientRecBaseMsRef.current;
+    if (rec) {
+      try {
+        rec.recorder.resume();
+      } catch {
+        // Ignore resume failures; transcription continues regardless.
+      }
+    }
     const adapter = new BrowserSpeechAdapter(lang, undefined, confidencePolicy);
     voiceRef.current = adapter;
     try {
@@ -759,31 +832,179 @@ export default function App() {
 
   async function advanceAmbientTurn() {
     if (!ambientActiveRef.current) return;
-    const assignment = flushAmbientSegment();
+    const consentStep = ambientConsentStepRef.current;
+    if (consentStep) {
+      const assignment = flushAmbientSegment('consent');
+      const segText =
+        ambientSegmentsRef.current[ambientSegmentsRef.current.length - 1]?.text ?? '';
+      if (!assignment || !isSpokenAffirmative(segText)) {
+        setSpeechError(
+          'Recording consent was not clearly given. Tap Start again after both parties clearly say yes to local recording.'
+        );
+        stopAmbient(false);
+        return;
+      }
+      if (consentStep === 'customer') {
+        ambientConsentStepRef.current = 'technician';
+        await startAmbientTurn('technician', 'consent');
+      } else {
+        ambientConsentStepRef.current = null;
+        await startAmbientTurn('customer', 'conversation');
+      }
+      return;
+    }
+    const assignment = flushAmbientSegment('conversation');
     const nextParty = assignment ? assignment.nextState.nextParty : ambientExpectedRef.current;
-    await startAmbientTurn(nextParty);
+    await startAmbientTurn(nextParty, 'conversation');
+  }
+
+  async function finalizeProofRecording() {
+    const rec = ambientRecorderRef.current;
+    if (!rec) return;
+    ambientRecorderRef.current = null;
+    try {
+      rec.stream.getTracks().forEach((t) => t.stop());
+    } catch {
+      // Ignore track-stop failures
+    }
+    const blob = await new Promise<Blob>((resolve) => {
+      const fallbackType = rec.recorder.mimeType || 'audio/webm';
+      rec.recorder.onstop = () => {
+        resolve(new Blob(rec.chunks, { type: fallbackType }));
+      };
+      try {
+        if (rec.recorder.state !== 'inactive') rec.recorder.stop();
+        else resolve(new Blob(rec.chunks, { type: fallbackType }));
+      } catch {
+        resolve(new Blob(rec.chunks, { type: fallbackType }));
+      }
+    });
+    const segments = ambientSegmentsRef.current;
+    if (segments.length === 0) return;
+    const savedAtIso = new Date().toISOString();
+    const session: ProofSession = {
+      id:
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `proof-${Date.now()}`,
+      savedAtIso,
+      mimeType: blob.type || 'audio/webm',
+      blob,
+      segments,
+      sessionHash: computeProofSessionHash(segments, savedAtIso),
+    };
+    setProofSession(session);
+    setProofAudioUrl(URL.createObjectURL(blob));
+    try {
+      await saveProofSession(session);
+      setSavedProofSessions(await listProofSessions());
+    } catch {
+      // In-memory session above still plays for this visit if storage is unavailable.
+    }
   }
 
   function stopAmbient(flush = true) {
+    const wasActive = ambientActiveRef.current;
     ambientActiveRef.current = false;
     setAmbientActive(false);
     if (voiceRef.current) {
       voiceRef.current.stop();
       voiceRef.current = null;
     }
-    if (flush) flushAmbientSegment();
+    if (flush) {
+      flushAmbientSegment(ambientConsentStepRef.current ? 'consent' : 'conversation');
+    }
+    ambientConsentStepRef.current = null;
     setAmbientLiveText('');
+    if (wasActive) void finalizeProofRecording();
   }
 
   async function startAmbient() {
     stopActiveVoice();
     stopGuided();
     setSpeechError(null);
+    ambientSegmentsRef.current = [];
+    ambientRecBaseMsRef.current = 0;
+    // Local proof recording: audio stays on this device (MediaRecorder -> IndexedDB).
+    // If unavailable, ambient transcription still works without proof audio.
+    if (typeof MediaRecorder !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const recorder = new MediaRecorder(stream);
+        const chunks: BlobPart[] = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+        ambientRecorderRef.current = { recorder, stream, chunks };
+        recorder.start(250);
+      } catch {
+        setSpeechError(
+          'Microphone permission denied — ambient recording needs mic access. Allow the mic, or use Wispr Flow dictation in the boxes above.'
+        );
+        return;
+      }
+    }
     ambientActiveRef.current = true;
     setAmbientActive(true);
     ambientTurnStateRef.current = { nextParty: 'customer', counts: { customer: 0, technician: 0 } };
     setAmbientLog([]);
-    await startAmbientTurn('customer');
+    ambientConsentStepRef.current = 'customer';
+    await startAmbientTurn('customer', 'consent');
+  }
+
+  function playProofSegment(audioUrl: string, seg: ProofSegment) {
+    const el = proofAudioRef.current;
+    if (!el) return;
+    proofPlayEndSecRef.current = seg.endMs / 1000;
+    if (el.dataset.url !== audioUrl) {
+      el.src = audioUrl;
+      el.dataset.url = audioUrl;
+    }
+    el.currentTime = seg.startMs / 1000;
+    void el.play().catch(() => undefined);
+  }
+
+  function loadSavedProof(session: ProofSession) {
+    setProofSession(session);
+    setProofAudioUrl(URL.createObjectURL(session.blob));
+  }
+
+  function downloadProofAudio(session: ProofSession) {
+    const url = URL.createObjectURL(session.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pakkabol-proof-${session.id.slice(0, 8)}.webm`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function downloadProofManifest(session: ProofSession) {
+    const manifest = {
+      id: session.id,
+      savedAtIso: session.savedAtIso,
+      sessionHash: session.sessionHash,
+      segments: session.segments,
+    };
+    const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pakkabol-proof-${session.id.slice(0, 8)}-manifest.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function removeProofSession(id: string) {
+    try {
+      await deleteProofSession(id);
+    } catch {
+      // Ignore storage errors; UI state below still updates.
+    }
+    setSavedProofSessions((prev) => prev.filter((s) => s.id !== id));
+    if (proofSession?.id === id) {
+      setProofSession(null);
+      setProofAudioUrl(null);
+    }
   }
 
   // Silence watcher: close the current turn after ~1.8s without speech activity.
@@ -1596,10 +1817,12 @@ export default function App() {
             <span className="pill pill-demo">Hands-free MVP add-on</span>
           </div>
           <p className="mic-hint" style={{ marginTop: 0 }}>
-            Press once, then just talk naturally — no tapping per turn. The app prompts each party by voice,
-            ends a turn after a short pause, switches language automatically, and assigns each segment by speech
-            script (తెలుగు / ಕನ್ನಡ / देवनागरी / Latin) or turn order. Assignment is a suggestion — the spoken
-            readback below and voice confirmation remain the authority before anything can unlock.
+            Press once, then just talk naturally — no tapping per turn. The app first records a spoken recording
+            consent from both parties, prompts each party by voice, ends a turn after a short pause, switches
+            language automatically, and assigns each segment by speech script (తెలుగు / ಕನ್ನಡ / देवनागरी / Latin)
+            or turn order. Audio is sealed locally as proof (SHA-256, on this device only — never uploaded);
+            assignment remains a suggestion — spoken readback and voice confirmation are the authority before
+            anything can unlock.
           </p>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             {ambientActive ? (
@@ -1639,6 +1862,101 @@ export default function App() {
             </div>
           )}
         </section>
+
+        {(proofSession || savedProofSessions.length > 0) && (
+          <section className="card proof-card" aria-label="Local proof recordings" style={{ marginBottom: 16 }}>
+            <div className="party-header">
+              <h2>🔐 Local Proof Recording</h2>
+              <span className="pill pill-demo">On this device only · never uploaded</span>
+            </div>
+            <p className="mic-hint" style={{ marginTop: 0 }}>
+              Segments are sealed with a SHA-256 manifest hash. If anyone later says “I never said that”, tap a
+              segment to play their actual voice — stored locally in this browser's IndexedDB on this device.
+            </p>
+            <audio
+              ref={proofAudioRef}
+              controls
+              preload="none"
+              style={{ width: '100%' }}
+              onTimeUpdate={(e) => {
+                const end = proofPlayEndSecRef.current;
+                const el = e.currentTarget;
+                if (end !== null && el.currentTime >= end) {
+                  el.pause();
+                  proofPlayEndSecRef.current = null;
+                }
+              }}
+            />
+            {proofSession && proofAudioUrl && (
+              <div style={{ marginTop: 10 }}>
+                <p style={{ margin: '4px 0 8px', fontWeight: 650 }}>
+                  Latest sealed session • {proofSession.segments.length} segments • SHA-256{' '}
+                  <code>{proofSession.sessionHash.slice(0, 12)}…</code> •{' '}
+                  {new Date(proofSession.savedAtIso).toLocaleString()}
+                </p>
+                <div className="ambient-log">
+                  {proofSession.segments.map((seg, i) => (
+                    <div key={i} className="ambient-seg">
+                      <strong>
+                        {seg.party === 'customer' ? '🔵 Customer' : '🟠 Technician'}
+                        {seg.kind === 'consent' ? ' (recording consent)' : ''}:
+                      </strong>{' '}
+                      {seg.text}{' '}
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ minHeight: 34, padding: '2px 10px', fontSize: '0.8rem', marginLeft: 6 }}
+                        onClick={() => playProofSegment(proofAudioUrl, seg)}
+                      >
+                        🔊 Play proof
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="share-row">
+                  <button type="button" className="btn" onClick={() => downloadProofAudio(proofSession)}>
+                    Download audio (.webm)
+                  </button>
+                  <button type="button" className="btn" onClick={() => downloadProofManifest(proofSession)}>
+                    Download manifest (.json)
+                  </button>
+                  <button type="button" className="btn" onClick={() => void removeProofSession(proofSession.id)}>
+                    Delete this proof
+                  </button>
+                </div>
+              </div>
+            )}
+            {savedProofSessions.length > 0 && (
+              <div style={{ marginTop: 12 }}>
+                <strong>Saved proof sessions on this device ({savedProofSessions.length})</strong>
+                <div className="history-list" style={{ marginTop: 8 }}>
+                  {savedProofSessions.map((s) => (
+                    <div key={s.id} className="history-row">
+                      <div>
+                        <strong>{new Date(s.savedAtIso).toLocaleString()}</strong>
+                        <span className="history-sub">
+                          {s.segments.length} segments • SHA-256 <code>{s.sessionHash.slice(0, 12)}…</code>
+                        </span>
+                      </div>
+                      <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button type="button" className="btn" onClick={() => loadSavedProof(s)}>
+                          Load segments
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => void removeProofSession(s.id)}
+                        >
+                          Delete
+                        </button>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
         {hasBothStatements && (
           <>

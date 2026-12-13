@@ -290,6 +290,8 @@ body {
 .ambient-log { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .ambient-seg { background: #f9f7f1; border-radius: 8px; padding: 8px 10px; font-size: 0.9rem; }
 
+.proof-card { border-top: 5px solid #b45309; }
+
 /* ---------- No-Read Mode (illiterate-first): sound + colour + size carry the meaning ---------- */
 .no-read-mode .gallery,
 .no-read-mode .explainer,
