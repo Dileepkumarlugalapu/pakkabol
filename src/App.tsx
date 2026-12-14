@@ -16,9 +16,11 @@ import {
 import {
   computeProofSessionHash,
   deleteProofSession,
+  getProofSessionStatus,
   listProofSessions,
   ProofSegment,
   ProofSession,
+  resolveProofSessionStatus,
   saveProofSession,
 } from './voice/proofStore';
 import {
@@ -679,7 +681,7 @@ export default function App() {
     const target = jobsRef.current.find((j) => j.id === nextId);
     if (!target || nextId === activeJobIdRef.current) return;
     stopGuided();
-    stopAmbient(false);
+    stopAmbient(false, 'interrupted');
     stopActiveVoice();
     persistJobsWithCurrentSnapshot();
     applySnapshot(target.snapshot);
@@ -695,7 +697,7 @@ export default function App() {
 
   function createJobWith(title: string, domain: JobDomain, counterparty: string): JobRecord {
     stopGuided();
-    stopAmbient(false);
+    stopAmbient(false, 'interrupted');
     stopActiveVoice();
     const withCurrent = persistJobsWithCurrentSnapshot();
     const rec = createJobRecord({ title, domain, counterparty });
@@ -1045,6 +1047,7 @@ export default function App() {
       segments: segs,
       sessionHash: computeProofSessionHash(segs, savedAtIso),
       complete: false,
+      status: 'interrupted',
     };
     try {
       await saveProofSession(draft);
@@ -1183,7 +1186,7 @@ export default function App() {
         },
         (msg) => {
           setSpeechError(msg);
-          stopAmbient(false);
+          stopAmbient(false, 'interrupted');
         },
         () => {
           // Unexpected recognition end (Chrome idle/network drop): restart this turn a
@@ -1193,7 +1196,7 @@ export default function App() {
             setSpeechError(
               'Speech recognition ended unexpectedly. Tap Start conversation to try again.'
             );
-            stopAmbient(false);
+            stopAmbient(false, 'interrupted');
             return;
           }
           ambientRestartCountRef.current += 1;
@@ -1205,7 +1208,7 @@ export default function App() {
       );
     } catch {
       setSpeechError('Could not start microphone capture. Check browser permissions.');
-      stopAmbient(false);
+      stopAmbient(false, 'interrupted');
     }
   }
 
@@ -1222,7 +1225,7 @@ export default function App() {
             ? 'Recording consent declined. Tap Start again only when both parties agree to local recording.'
             : 'Recording consent was not clearly given. Tap Start again after both parties clearly say yes to local recording.'
         );
-        stopAmbient(false);
+        stopAmbient(false, 'interrupted');
         return;
       }
       if (consentStep === 'customer') {
@@ -1239,7 +1242,7 @@ export default function App() {
     await startAmbientTurn(nextParty, 'conversation');
   }
 
-  async function finalizeProofRecording() {
+  async function finalizeProofRecording(endReason: 'complete' | 'interrupted' = 'complete') {
     // Stop any still-recording turn recorder (its unflushed segment is discarded here;
     // flushed segments already own their blobs).
     await stopTurnRecorder();
@@ -1254,6 +1257,7 @@ export default function App() {
     if (segments.length === 0) return;
     const savedAtIso = new Date().toISOString();
     const firstBlobType = segments.find((s) => s.blob)?.blob?.type;
+    const status = resolveProofSessionStatus(segments, endReason === 'interrupted');
     const session: ProofSession = {
       id: ambientSessionIdRef.current ?? newProofSessionId(),
       jobId: activeJobIdRef.current || undefined,
@@ -1261,7 +1265,8 @@ export default function App() {
       mimeType: firstBlobType || 'audio/webm',
       segments,
       sessionHash: computeProofSessionHash(segments, savedAtIso),
-      complete: true,
+      complete: status === 'complete',
+      status,
     };
     ambientSessionIdRef.current = null;
     setProofSession(session);
@@ -1274,7 +1279,7 @@ export default function App() {
     }
   }
 
-  function stopAmbient(flush = true) {
+  function stopAmbient(flush = true, endReason: 'complete' | 'interrupted' = 'complete') {
     const wasActive = ambientActiveRef.current;
     const kindAtStop = ambientConsentStepRef.current ? 'consent' : 'conversation';
     ambientActiveRef.current = false;
@@ -1288,7 +1293,7 @@ export default function App() {
     if (wasActive) {
       void (async () => {
         if (flush) await flushAmbientSegment(kindAtStop);
-        await finalizeProofRecording();
+        await finalizeProofRecording(endReason);
       })();
     }
   }
@@ -1639,7 +1644,7 @@ export default function App() {
         setSpeechError(
           'Recording consent timed out — nobody spoke. Tap Start again when both parties are ready.'
         );
-        stopAmbient(false);
+        stopAmbient(false, 'interrupted');
         return;
       }
       if (
@@ -1717,7 +1722,7 @@ export default function App() {
   }
 
   function loadScenarioData(scenario: DemoScenario) {
-    stopAmbient(false);
+    stopAmbient(false, 'interrupted');
     stopActiveVoice();
     setSpeechError(null);
     setLowConfidencePrompt(null);
@@ -1793,7 +1798,7 @@ export default function App() {
 
   function resetAll() {
     stopGuided();
-    stopAmbient(false);
+    stopAmbient(false, 'interrupted');
     stopActiveVoice();
     setSpeechError(null);
     setLowConfidencePrompt(null);
@@ -2150,7 +2155,7 @@ export default function App() {
       switchJob(entry.jobId);
     }
     stopGuided();
-    stopAmbient(false);
+    stopAmbient(false, 'interrupted');
     stopActiveVoice();
     setCustomerLang(entry.customerLang);
     setTechnicianLang(entry.technicianLang);
@@ -2723,7 +2728,7 @@ export default function App() {
             {proofSession && (proofSession.jobId ?? activeJobId) === activeJobId && (
               <div style={{ marginTop: 10 }}>
                 <p style={{ margin: '4px 0 8px', fontWeight: 650 }}>
-                  Latest sealed session • {proofSession.segments.length} segments • SHA-256{' '}
+                  Latest sealed session • {getProofSessionStatus(proofSession)} • {proofSession.segments.length} segments • SHA-256{' '}
                   <code>{proofSession.sessionHash.slice(0, 12)}…</code> •{' '}
                   {new Date(proofSession.savedAtIso).toLocaleString()}
                 </p>
@@ -2786,7 +2791,11 @@ export default function App() {
                         <strong>{new Date(s.savedAtIso).toLocaleString()}</strong>
                         <span className="history-sub">
                           {s.segments.length} segments • SHA-256 <code>{s.sessionHash.slice(0, 12)}…</code>
-                          {s.complete === false ? ' · incomplete (interrupted)' : ''}
+                          {getProofSessionStatus(s) === 'interrupted'
+                            ? ' · interrupted'
+                            : getProofSessionStatus(s) === 'partial'
+                              ? ' · partial audio'
+                              : ''}
                         </span>
                       </div>
                       <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

@@ -168,7 +168,7 @@ User account (device-local until cloud decision)
 
 ## 13. Conversation-to-Commitment Lifecycle
 
-1. **Conversation captured** — consent-visible recording (REC indicator); original audio preserved locally before any AI processing; interruptions/gaps explicitly marked.
+1. **Conversation captured** — consent-visible recording (REC indicator); original audio preserved locally before any AI processing; interruptions/gaps explicitly marked. Recording outcome is typed, never conflated: `COMPLETE` (stopped normally, all segment audio present) · `INTERRUPTED` (error/timeout/reload — recovered segments only) · `PARTIAL` (normal stop with missing segment audio). A visible REC indicator is transparency, not a substitute for applicable recording-consent requirements.
 2. **Speech interpreted** — ASR with language/script per segment; speaker assignment is a labelled suggestion (script match → turn order → embedding later), uncertainty preserved as `unknown speaker`, never guessed silently.
 3. **Statements extracted with audio references** — commitments, amounts (incl. per-item/joint prices), promises, corrections, payment claims; each extraction cites segment IDs + source quotes.
 4. **Meaning & scope checked** — deterministic comparison per term; joint vs per-item price scope resolved from clause structure; estimate vs firm price distinguished; charged-but-disputed amounts kept as dual claims.

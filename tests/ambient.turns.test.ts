@@ -6,6 +6,11 @@ import {
   assignSegment,
   detectSegmentLang,
 } from '../src/engine/ambientTurns';
+import {
+  getProofSessionStatus,
+  ProofSession,
+  resolveProofSessionStatus,
+} from '../src/voice/proofStore';
 
 const EN_TE: [AmbientPartyConfig, AmbientPartyConfig] = [
   { party: 'customer', lang: 'en-IN' },
@@ -15,6 +20,38 @@ const EN_EN: [AmbientPartyConfig, AmbientPartyConfig] = [
   { party: 'customer', lang: 'en-IN' },
   { party: 'technician', lang: 'en-US' },
 ];
+
+describe('Proof recording status distinctions (complete/interrupted/partial)', () => {
+  const seg = (withBlob: boolean) =>
+    ({
+      party: 'customer',
+      kind: 'conversation',
+      text: 'hello',
+      startMs: 0,
+      endMs: 1000,
+      by: 'script',
+      ...(withBlob ? { blob: new Blob(['x']) } : {}),
+    }) as never;
+
+  it('normal stop with all audio captured = complete', () => {
+    expect(resolveProofSessionStatus([seg(true)], false)).toBe('complete');
+  });
+
+  it('unexpected end = interrupted even when audio is missing too', () => {
+    expect(resolveProofSessionStatus([seg(false)], true)).toBe('interrupted');
+  });
+
+  it('normal stop with a missing segment blob = partial', () => {
+    expect(resolveProofSessionStatus([seg(true), seg(false)], false)).toBe('partial');
+  });
+
+  it('legacy sessions resolve status from the complete flag', () => {
+    const legacy = { complete: false } as unknown as ProofSession;
+    expect(getProofSessionStatus(legacy)).toBe('interrupted');
+    const legacyDone = { complete: true } as unknown as ProofSession;
+    expect(getProofSessionStatus(legacyDone)).toBe('complete');
+  });
+});
 
 describe('Ambient turn assignment (one-tap continuous capture)', () => {
   it('detects script family from Unicode ranges', () => {

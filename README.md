@@ -100,6 +100,7 @@ Recommended browser: **Google Chrome / Edge** for live `te-IN` / `kn-IN` recogni
 - Kannada doorstep phrases are marked `PENDING_NATIVE_REVIEW` in code until a native reviewer signs off.
 - Confirmation is sequential on one shared device — a spoken-clarity record, **not** a legal contract and not identity proof.
 - Bundled clips are clearly labelled synthesised system voices.
+- Ambient proof recording shows a persistent REC indicator and stays on-device; that visibility is **not** a substitute for applicable recording-consent requirements — consent/legal design per domain remains an open, reviewed decision (see blueprint §8/§13). Sealed sessions distinguish `complete` (stopped normally, all segment audio present), `interrupted` (error/timeout/reload — recovered segments only), and `partial` (normal stop with missing segment audio); sealing captured segments never claims the conversation was complete.
 
 ### What we don't have yet — and what support unlocks
 

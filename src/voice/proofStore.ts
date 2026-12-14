@@ -13,6 +13,8 @@ export interface ProofSegment {
   blob?: Blob;
 }
 
+export type ProofSessionStatus = 'complete' | 'interrupted' | 'partial';
+
 export interface ProofSession {
   id: string;
   /** Owning job (job isolation). Undefined only for pre-jobs legacy sessions (migrated on load). */
@@ -24,8 +26,32 @@ export interface ProofSession {
   segments: ProofSegment[];
   /** SHA-256 over the canonical segment manifest — tamper-evident seal for the session. */
   sessionHash: string;
-  /** False for incrementally-saved drafts (session interrupted before sealing). */
+  /** Back-compat flag: true only for normally-stopped, fully-captured sessions. */
   complete?: boolean;
+  /**
+   * Recording outcome — never conflated:
+   * complete = stopped normally with audio for every segment;
+   * interrupted = ended unexpectedly (error/timeout/reload), sealed as recovered;
+   * partial = stopped normally but some segment audio is missing.
+   */
+  status?: ProofSessionStatus;
+}
+
+/** Resolves display status for any session shape (including pre-status legacy saves). */
+export function getProofSessionStatus(session: ProofSession): ProofSessionStatus {
+  if (session.status) return session.status;
+  if (session.complete === false) return 'interrupted';
+  return 'complete';
+}
+
+/** Decides the sealed status at finalize time. Unexpected end always wins over partial. */
+export function resolveProofSessionStatus(
+  segments: ProofSegment[],
+  endedUnexpectedly: boolean
+): ProofSessionStatus {
+  if (endedUnexpectedly) return 'interrupted';
+  if (segments.some((s) => !s.blob)) return 'partial';
+  return 'complete';
 }
 
 export function computeProofSessionHash(
