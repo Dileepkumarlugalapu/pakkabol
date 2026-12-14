@@ -24,6 +24,8 @@ export interface ProofSession {
   segments: ProofSegment[];
   /** SHA-256 over the canonical segment manifest — tamper-evident seal for the session. */
   sessionHash: string;
+  /** False for incrementally-saved drafts (session interrupted before sealing). */
+  complete?: boolean;
 }
 
 export function computeProofSessionHash(

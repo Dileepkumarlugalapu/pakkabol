@@ -53,6 +53,25 @@ describe('Universal mic intent routing', () => {
     }
   });
 
+  it('never starts recording from merely discussing recording (false-activation guard)', () => {
+    const intent = routeIntent(
+      'I need to discuss starting a kitchen repair recording',
+      JOBS,
+      'job-bath'
+    );
+    expect(intent.kind).toBe('unknown');
+  });
+
+  it('routes "how much did I record as paid" to question mode, not recording', () => {
+    const intent = routeIntent('How much did I record as paid?', JOBS, 'job-bath');
+    expect(intent.kind).toBe('question');
+  });
+
+  it('still switches on a bare short job mention', () => {
+    const intent = routeIntent('house loan', JOBS, 'job-bath');
+    expect(intent).toEqual({ kind: 'switch-job', jobId: 'job-loan' });
+  });
+
   it('returns unknown for unrelated speech', () => {
     expect(routeIntent('The weather is nice today', JOBS, 'job-bath').kind).toBe('unknown');
     expect(matchJobText('bathroom', JOBS).jobId).toBeNull();

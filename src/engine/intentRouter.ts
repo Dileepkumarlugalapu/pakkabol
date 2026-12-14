@@ -116,7 +116,6 @@ export function routeIntent(
   const t = text.toLowerCase();
   const isNew = /\bnew\b/.test(t);
   const recordCue = /\b(record|recording)\b/.test(t);
-  const startCue = /\b(start|begin)\b/.test(t);
   const continueCue = /\b(continue|resume|go\s+back|switch|open|show)\b/.test(t);
   const whQuestion = QUESTION_START.test(t.trim()) || /\?\s*$/.test(text);
   const questionCue =
@@ -126,6 +125,12 @@ export function routeIntent(
   // Explicit recording phrases win over question reading ("start recording...", "record the ...").
   const explicitRecordPhrase =
     /\b(start|begin)\b.*\brecord/.test(t) || /\brecord\s+(a|the|new)\b/.test(t);
+  // Recording intent must be IMPERATIVE. Merely mentioning recording/starting (e.g. "I need
+  // to discuss starting a kitchen repair recording") must never activate capture.
+  const imperativeRecord =
+    explicitRecordPhrase ||
+    /^\s*(start|begin|record)\b/.test(t) ||
+    (continueCue && recordCue);
 
   if (!explicitRecordPhrase && questionCue && !recordCue) {
     const match = matchJobText(text, jobs);
@@ -136,7 +141,7 @@ export function routeIntent(
     };
   }
 
-  if (recordCue || startCue) {
+  if (imperativeRecord) {
     const domain = detectDomain(text);
     if (!isNew) {
       const match = matchJobText(text, jobs);
@@ -184,8 +189,10 @@ export function routeIntent(
     };
   }
 
-  // Bare job mention ("bathroom repair") behaves like open/continue for that job.
-  const bareMatch = matchJobText(text, jobs);
+  // Bare job mention ("bathroom repair") behaves like open/continue for that job —
+  // only for SHORT utterances, so merely discussing a job never switches anything.
+  const contentTokenCount = tokenize(text).filter((w) => !STOP_WORDS.has(w)).length;
+  const bareMatch = contentTokenCount <= 3 ? matchJobText(text, jobs) : { jobId: null, candidates: [] };
   if (bareMatch.jobId && bareMatch.jobId !== activeJobId) {
     return { kind: 'switch-job', jobId: bareMatch.jobId };
   }

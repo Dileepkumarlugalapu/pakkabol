@@ -314,6 +314,7 @@ export default function App() {
     chunks: BlobPart[];
   } | null>(null);
   const ambientSessionStartPerfRef = useRef(0);
+  const ambientSessionIdRef = useRef<string | null>(null);
   const ambientTurnStartPerfRef = useRef(0);
   const ambientSegmentStartMsRef = useRef(0);
   const proofPlayEndSecRef = useRef<number | null>(null);
@@ -919,6 +920,14 @@ export default function App() {
   function startVoiceFor(target: Party | 'resolution' | 'consent' | 'ask') {
     setSpeechError(null);
     setLowConfidencePrompt(null);
+    // Never let another mic steal the shared recognizer while Ambient capture is live —
+    // a question during recording must not interrupt or corrupt the recording.
+    if (ambientActiveRef.current) {
+      setSpeechError(
+        'Ambient conversation is recording. Stop it first, then use the mic buttons for a question.'
+      );
+      return;
+    }
     if (recordingParty !== null) {
       stopActiveVoice();
       if (recordingParty === target) return;
@@ -1015,6 +1024,36 @@ export default function App() {
     return party === 'customer' ? customerLang : technicianLang;
   }
 
+  function newProofSessionId(): string {
+    return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `proof-${Date.now()}`;
+  }
+
+  /** Incrementally persists segments as they complete, so a reload/interruption mid-session
+   *  never loses already-captured proof (marked incomplete until finalized). */
+  async function persistDraftProof() {
+    const id = ambientSessionIdRef.current;
+    if (!id || ambientSegmentsRef.current.length === 0) return;
+    const savedAtIso = new Date().toISOString();
+    const segs = ambientSegmentsRef.current;
+    const draft: ProofSession = {
+      id,
+      jobId: activeJobIdRef.current || undefined,
+      savedAtIso,
+      mimeType: segs.find((s) => s.blob)?.blob?.type ?? 'audio/webm',
+      segments: segs,
+      sessionHash: computeProofSessionHash(segs, savedAtIso),
+      complete: false,
+    };
+    try {
+      await saveProofSession(draft);
+      setSavedProofSessions(await listProofSessions());
+    } catch {
+      // In-memory segments still finalize on Stop if storage is unavailable.
+    }
+  }
+
   async function stopTurnRecorder(): Promise<Blob | null> {
     const cur = ambientTurnRecorderRef.current;
     if (!cur) return null;
@@ -1061,6 +1100,7 @@ export default function App() {
     const blob = await stopTurnRecorder();
     if (blob && blob.size > 0) seg.blob = blob;
     ambientSegmentsRef.current = [...ambientSegmentsRef.current, seg];
+    void persistDraftProof();
     // Consent segments are proof only — they never enter the agreement transcripts.
     if (kind === 'conversation') {
       if (assignment.party === 'customer') {
@@ -1215,16 +1255,15 @@ export default function App() {
     const savedAtIso = new Date().toISOString();
     const firstBlobType = segments.find((s) => s.blob)?.blob?.type;
     const session: ProofSession = {
-      id:
-        typeof crypto !== 'undefined' && 'randomUUID' in crypto
-          ? crypto.randomUUID()
-          : `proof-${Date.now()}`,
+      id: ambientSessionIdRef.current ?? newProofSessionId(),
       jobId: activeJobIdRef.current || undefined,
       savedAtIso,
       mimeType: firstBlobType || 'audio/webm',
       segments,
       sessionHash: computeProofSessionHash(segments, savedAtIso),
+      complete: true,
     };
+    ambientSessionIdRef.current = null;
     setProofSession(session);
     setProofAudioUrl(null);
     try {
@@ -1276,6 +1315,7 @@ export default function App() {
     }
     ambientActiveRef.current = true;
     setAmbientActive(true);
+    ambientSessionIdRef.current = newProofSessionId();
     ambientRestartCountRef.current = 0;
     ambientLastActivityRef.current = Date.now();
     ambientTurnStateRef.current = { nextParty: 'customer', counts: { customer: 0, technician: 0 } };
@@ -2746,6 +2786,7 @@ export default function App() {
                         <strong>{new Date(s.savedAtIso).toLocaleString()}</strong>
                         <span className="history-sub">
                           {s.segments.length} segments • SHA-256 <code>{s.sessionHash.slice(0, 12)}…</code>
+                          {s.complete === false ? ' · incomplete (interrupted)' : ''}
                         </span>
                       </div>
                       <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
