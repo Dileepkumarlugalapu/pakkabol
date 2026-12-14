@@ -23,6 +23,8 @@ import {
   ProofSession,
   resolveProofSessionStatus,
   saveProofSession,
+  signProofManifest,
+  verifyProofSignature,
   verifySegmentIntegrity,
 } from './voice/proofStore';
 import {
@@ -35,6 +37,7 @@ import {
   loadJobs,
   moveProofSessionToJob,
   saveActiveJobId,
+  withAuditEntry,
   saveJobs,
   tagLegacyJobOwnership,
 } from './engine/jobs';
@@ -54,6 +57,13 @@ import {
 } from './engine/resolutionBuilder';
 import { assignSegment, AmbientTurnState } from './engine/ambientTurns';
 import { answerQuestion } from './engine/conversationQA';
+import {
+  computeLedgerSummary,
+  LedgerEvent,
+  LedgerEventKind,
+  PaymentPurpose,
+  validateLedgerEvent,
+} from './engine/ledger';
 import { matchJobText, routeIntent, VoiceIntent } from './engine/intentRouter';
 import { Party, ResolutionRecord, TermComparison, TermId } from './engine/schema';
 import { formatBilingualInterventionPair } from './voice/bilingualIntervention';
@@ -98,6 +108,16 @@ const LANG_OPTIONS: Array<{ value: SupportedVoiceLang; label: string }> = [
   { value: 'hi-IN', label: 'hi-IN (Hindi)' },
   { value: 'en-US', label: 'en-US' },
 ];
+
+const LEDGER_KIND_LABELS: Record<LedgerEventKind, string> = {
+  agreed: 'Agreed price',
+  'payment-claimed': 'Payment claimed',
+  'payment-acknowledged': 'Acknowledged',
+  'payment-verified': 'Verified',
+  'payment-disputed': 'Disputed',
+  refund: 'Refund',
+  reversal: 'Reversal',
+};
 
 const TERM_RESOLUTION_HINTS: Record<TermId, string> = {
   price_boundary:
@@ -274,6 +294,12 @@ export default function App() {
   >([]);
   const [askText, setAskText] = useState('');
   const [askAnswer, setAskAnswer] = useState<string | null>(null);
+  const [ledgerAmount, setLedgerAmount] = useState('');
+  const [ledgerKind, setLedgerKind] = useState<'agreed' | 'payment-claimed' | 'refund'>('payment-claimed');
+  const [ledgerPurpose, setLedgerPurpose] = useState<PaymentPurpose>('partial');
+  const [ledgerBasis, setLedgerBasis] = useState<'total' | 'labour_only' | 'estimate'>('total');
+  const [ledgerScopeItem, setLedgerScopeItem] = useState('');
+  const [ledgerNote, setLedgerNote] = useState('');
   const [jobs, setJobs] = useState<JobRecord[]>(() => loadJobs());
   const [activeJobId, setActiveJobId] = useState<string>(() => loadActiveJobId(loadJobs()) ?? '');
   const [newJobTitle, setNewJobTitle] = useState('');
@@ -910,6 +936,80 @@ export default function App() {
     activeConsentPromptRef.current = null;
   }
 
+  function appendLedgerEvent(
+    input: Omit<LedgerEvent, 'id' | 'jobId' | 'atIso'>
+  ): boolean {
+    const jobId = activeJobIdRef.current;
+    if (!jobId) return false;
+    const event: LedgerEvent = {
+      ...input,
+      id:
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : `evt-${Date.now()}`,
+      jobId,
+      atIso: new Date().toISOString(),
+    };
+    const current = jobsRef.current.find((j) => j.id === jobId)?.ledgerEvents ?? [];
+    const validation = validateLedgerEvent(current, event);
+    if (!validation.ok) {
+      setSpeechError(validation.reason);
+      return false;
+    }
+    setSpeechError(null);
+    const nextJobs = jobsRef.current.map((j) =>
+      j.id === jobId
+        ? { ...j, ledgerEvents: [...(j.ledgerEvents ?? []), event], updatedAtIso: event.atIso }
+        : j
+    );
+    saveJobs(nextJobs);
+    setJobs(nextJobs);
+    return true;
+  }
+
+  function recordLedgerEntry() {
+    const amt = Number(ledgerAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setSpeechError('Enter a positive amount for the ledger entry.');
+      return;
+    }
+    const common = {
+      amount: amt,
+      recordedBy: 'customer' as Party,
+      scopeItem: ledgerScopeItem.trim() || undefined,
+      note: ledgerNote.trim() || undefined,
+    };
+    const ok =
+      ledgerKind === 'agreed'
+        ? appendLedgerEvent({ ...common, kind: 'agreed', basis: ledgerBasis })
+        : appendLedgerEvent({ ...common, kind: ledgerKind, purpose: ledgerPurpose });
+    if (ok) {
+      setLedgerAmount('');
+      setLedgerNote('');
+    }
+  }
+
+  function ledgerStatusAction(
+    rootId: string,
+    kind: 'payment-acknowledged' | 'payment-verified' | 'payment-disputed' | 'reversal'
+  ) {
+    const root = (jobsRef.current.find((j) => j.id === activeJobIdRef.current)?.ledgerEvents ?? []).find(
+      (e) => e.id === rootId
+    );
+    if (!root) return;
+    appendLedgerEvent({
+      kind,
+      amount: root.amount,
+      refId: rootId,
+      recordedBy: kind === 'payment-acknowledged' ? (root.recordedBy === 'customer' ? 'technician' : 'customer') : 'customer',
+      proofRef:
+        kind === 'payment-verified'
+          ? ledgerNote.trim() || 'voice confirmation in room'
+          : undefined,
+      note: ledgerNote.trim() || undefined,
+    });
+  }
+
   function buildAskContext() {
     return {
       customer: customerCommitments,
@@ -918,6 +1018,8 @@ export default function App() {
       resolutions,
       gateStatus: gateResult.status,
       proofSegments: proofSession?.segments ?? ambientSegmentsRef.current,
+      ledgerEvents:
+        jobsRef.current.find((j) => j.id === activeJobIdRef.current)?.ledgerEvents ?? [],
     };
   }
 
@@ -1278,6 +1380,15 @@ export default function App() {
       status,
     };
     ambientSessionIdRef.current = null;
+    try {
+      const signed = await signProofManifest(session.sessionHash);
+      if (signed) {
+        session.signature = signed.signature;
+        session.publicKeyJwk = signed.publicKeyJwk;
+      }
+    } catch {
+      // Unsigned sessions still carry the hash seal; signature is additive authenticity.
+    }
     setProofSession(session);
     setProofAudioUrl(null);
     try {
@@ -1392,7 +1503,16 @@ export default function App() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function loadSavedProof(session: ProofSession) {
+  async function loadSavedProof(session: ProofSession) {
+    if (session.signature) {
+      const authentic = await verifyProofSignature(session);
+      if (!authentic) {
+        setSpeechError(
+          'Proof signature invalid — this manifest may have been replaced or altered. Segments not loaded.'
+        );
+        return;
+      }
+    }
     setProofSession(session);
     setProofAudioUrl(session.blob ? URL.createObjectURL(session.blob) : null);
   }
@@ -1867,6 +1987,17 @@ export default function App() {
       return false;
     }
     setResolutionError(null);
+    // Amendment history: superseding a saved resolution is an audited job event, never a silent overwrite.
+    const previousResolution = resolutionsRef.current[comp.termId];
+    if (previousResolution && previousResolution.resolvedSummary !== summary) {
+      const amendedJobs = withAuditEntry(jobsRef.current, activeJobIdRef.current, {
+        atIso: new Date().toISOString(),
+        action: 'amended',
+        detail: `${comp.label}: "${previousResolution.resolvedSummary}" → "${summary}"`,
+      });
+      saveJobs(amendedJobs);
+      setJobs(amendedJobs);
+    }
     const next = { ...resolutionsRef.current, [comp.termId]: record };
     resolutionsRef.current = next;
     setResolutions(next);
@@ -2242,6 +2373,10 @@ export default function App() {
         (c) => c.state !== 'AGREED' && !isValidResolution(c)
       ).length
     : 0;
+  const activeJobRecord = jobs.find((j) => j.id === activeJobId) ?? null;
+  const ledgerEvents = activeJobRecord?.ledgerEvents ?? [];
+  const ledgerSummary = computeLedgerSummary(ledgerEvents);
+  const ledgerStatusByRoot = new Map(ledgerSummary.payments.map((p) => [p.root.id, p.status]));
 
   const gatePillClass = `gate-pill gate-pill-${gateResult.status}`;
   const consentPartyLang = activeConsentPrompt?.party === 'technician' ? technicianLang : customerLang;
@@ -2421,6 +2556,11 @@ export default function App() {
                   {job.counterparty ? ` · ${job.counterparty}` : ''} · {recCount} recordings · {agrCount} agreements
                   {job.status === 'archived' ? ' · archived' : ''}
                 </span>
+                {job.auditTrail.length > 1 && (
+                  <span className="history-sub">
+                    Last change: {job.auditTrail[job.auditTrail.length - 1].detail}
+                  </span>
+                )}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                   <button
                     type="button"
@@ -2901,6 +3041,149 @@ export default function App() {
               >
                 🔊 Hear answer
               </button>
+            </div>
+          )}
+        </section>
+
+        <section className="card" aria-label="Payment ledger" style={{ marginBottom: 16 }}>
+          <div className="party-header">
+            <h2 style={{ margin: 0 }}>💰 Payment ledger — this job</h2>
+            <span className="pill pill-demo">Append-only · claimed ≠ paid</span>
+          </div>
+          {ledgerSummary.agreedTotal === null && ledgerEvents.length === 0 ? (
+            <p className="mic-hint" style={{ marginTop: 0 }}>
+              No agreed amount recorded yet. Record the agreed price first, then log payments as they are
+              claimed, acknowledged and verified — balances always derive from these events, never typed over.
+            </p>
+          ) : (
+            <>
+              <div className="records-stats">
+                <div className="record-stat">
+                  <b>{ledgerSummary.agreedTotal !== null ? `₹${ledgerSummary.agreedTotal.toLocaleString('en-IN')}` : '—'}</b>
+                  Agreed
+                </div>
+                <div className="record-stat">
+                  <b>₹{ledgerSummary.paidConfirmed.toLocaleString('en-IN')}</b>
+                  Paid (confirmed)
+                </div>
+                <div className="record-stat">
+                  <b>{ledgerSummary.remaining !== null ? `₹${ledgerSummary.remaining.toLocaleString('en-IN')}` : '—'}</b>
+                  Remaining
+                </div>
+              </div>
+              {(ledgerSummary.paidClaimedOnly > 0 || ledgerSummary.disputedTotal > 0) && (
+                <p className="mic-hint" style={{ marginTop: 0 }}>
+                  {ledgerSummary.paidClaimedOnly > 0 &&
+                    `Claimed only (not yet acknowledged): ₹${ledgerSummary.paidClaimedOnly.toLocaleString('en-IN')}. `}
+                  {ledgerSummary.disputedTotal > 0 &&
+                    `Disputed: ₹${ledgerSummary.disputedTotal.toLocaleString('en-IN')} — both claims preserved.`}
+                </p>
+              )}
+            </>
+          )}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <input
+              type="number"
+              min={0}
+              aria-label="Ledger amount"
+              className="ask-input"
+              style={{ flex: '0 1 150px' }}
+              placeholder="₹ amount"
+              value={ledgerAmount}
+              onChange={(e) => setLedgerAmount(e.target.value)}
+            />
+            <select
+              aria-label="Ledger entry type"
+              className="btn"
+              value={ledgerKind}
+              onChange={(e) => setLedgerKind(e.target.value as 'agreed' | 'payment-claimed' | 'refund')}
+            >
+              <option value="agreed">Agreed price</option>
+              <option value="payment-claimed">Payment claimed</option>
+              <option value="refund">Refund</option>
+            </select>
+            <select
+              aria-label="Payment purpose"
+              className="btn"
+              value={ledgerPurpose}
+              onChange={(e) => setLedgerPurpose(e.target.value as PaymentPurpose)}
+            >
+              <option value="advance">Advance</option>
+              <option value="partial">Partial payment</option>
+              <option value="additional">Additional payment</option>
+              <option value="final">Final payment</option>
+            </select>
+            <select
+              aria-label="Agreed basis"
+              className="btn"
+              value={ledgerBasis}
+              onChange={(e) => setLedgerBasis(e.target.value as 'total' | 'labour_only' | 'estimate')}
+            >
+              <option value="total">Total incl. parts</option>
+              <option value="labour_only">Labour only</option>
+              <option value="estimate">Estimate</option>
+            </select>
+            <input
+              type="text"
+              aria-label="Ledger scope item"
+              className="ask-input"
+              style={{ flex: '0 1 170px' }}
+              placeholder="Scope item (optional)"
+              value={ledgerScopeItem}
+              onChange={(e) => setLedgerScopeItem(e.target.value)}
+            />
+            <input
+              type="text"
+              aria-label="Ledger note or proof reference"
+              className="ask-input"
+              style={{ flex: '1 1 200px' }}
+              placeholder="Note / proof ref (UPI txn…)"
+              value={ledgerNote}
+              onChange={(e) => setLedgerNote(e.target.value)}
+            />
+            <button type="button" className="btn btn-primary" onClick={recordLedgerEntry}>
+              Record entry
+            </button>
+          </div>
+          {ledgerEvents.length > 0 && (
+            <div className="ambient-log" aria-label="Ledger events">
+              {ledgerEvents.map((e) => {
+                const st = ledgerStatusByRoot.get(e.id);
+                return (
+                  <div key={e.id} className="ambient-seg">
+                    <strong>{LEDGER_KIND_LABELS[e.kind]}</strong> ₹{e.amount.toLocaleString('en-IN')}
+                    {st ? ` · ${st}` : ''}
+                    {e.purpose ? ` · ${e.purpose}` : ''}
+                    {e.scopeItem ? ` · ${e.scopeItem}` : ''}
+                    {' · '}
+                    {e.recordedBy} · {new Date(e.atIso).toLocaleString()}
+                    {e.note ? ` · ${e.note}` : ''}
+                    {e.proofRef ? ` · proof: ${e.proofRef}` : ''}
+                    {st && st !== 'reversed' && (
+                      <span style={{ marginLeft: 8, display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                        {(st === 'claimed' || st === 'disputed') && (
+                          <button type="button" className="btn" style={{ minHeight: 32, padding: '2px 10px', fontSize: '0.8rem' }} onClick={() => ledgerStatusAction(e.id, 'payment-acknowledged')}>
+                            Acknowledge
+                          </button>
+                        )}
+                        {(st === 'acknowledged' || st === 'disputed') && (
+                          <button type="button" className="btn" style={{ minHeight: 32, padding: '2px 10px', fontSize: '0.8rem' }} onClick={() => ledgerStatusAction(e.id, 'payment-verified')}>
+                            Verify
+                          </button>
+                        )}
+                        {st !== 'disputed' && (
+                          <button type="button" className="btn" style={{ minHeight: 32, padding: '2px 10px', fontSize: '0.8rem' }} onClick={() => ledgerStatusAction(e.id, 'payment-disputed')}>
+                            Dispute
+                          </button>
+                        )}
+                        <button type="button" className="btn" style={{ minHeight: 32, padding: '2px 10px', fontSize: '0.8rem' }} onClick={() => ledgerStatusAction(e.id, 'reversal')}>
+                          Reverse
+                          </button>
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>

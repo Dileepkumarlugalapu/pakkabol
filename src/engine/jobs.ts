@@ -1,4 +1,5 @@
 import { BoundConsentRecord } from './consentBinder';
+import { LedgerEvent } from './ledger';
 import { ProofSession } from '../voice/proofStore';
 import { Party, ResolutionRecord, TermId } from './schema';
 import { SupportedVoiceLang } from '../voice/SpeechInputAdapter';
@@ -33,6 +34,21 @@ export interface JobRecord {
   updatedAtIso: string;
   snapshot: JobSnapshot;
   auditTrail: JobAuditEntry[];
+  /** Append-only payment ledger events for this job (Step 3). */
+  ledgerEvents?: LedgerEvent[];
+}
+
+/** Appends an audit entry to one job (used for amendments, moves, archive/restore). Pure. */
+export function withAuditEntry(
+  jobs: JobRecord[],
+  jobId: string,
+  entry: JobAuditEntry
+): JobRecord[] {
+  return jobs.map((j) =>
+    j.id === jobId
+      ? { ...j, updatedAtIso: entry.atIso, auditTrail: [...j.auditTrail, entry] }
+      : j
+  );
 }
 
 export const JOBS_STORAGE_KEY = 'pakkabol:jobs:v1';
@@ -76,6 +92,7 @@ export function createJobRecord(input: {
     updatedAtIso: nowIso,
     snapshot: input.snapshot ?? emptySnapshot(),
     auditTrail: [{ atIso: nowIso, action: 'created', detail: input.title.trim() || 'Untitled job' }],
+    ledgerEvents: [],
   };
 }
 

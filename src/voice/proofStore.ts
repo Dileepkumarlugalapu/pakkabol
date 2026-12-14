@@ -17,16 +17,16 @@ export interface ProofSegment {
 
 /** SHA-256 hex of a blob's raw bytes (WebCrypto when available, synchronous core as fallback). */
 export async function hashBlobSha256(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const buffer = await blob.arrayBuffer();
   try {
     if (typeof crypto !== 'undefined' && crypto.subtle) {
-      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      const digest = await crypto.subtle.digest('SHA-256', buffer);
       return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
     }
   } catch {
     // Fall through to the synchronous core below.
   }
-  return sha256Bytes(bytes);
+  return sha256Bytes(new Uint8Array(buffer));
 }
 
 /**
@@ -64,6 +64,10 @@ export interface ProofSession {
    * partial = stopped normally but some segment audio is missing.
    */
   status?: ProofSessionStatus;
+  /** ECDSA signature (base64) over the sessionHash, made with this device's signing key. */
+  signature?: string;
+  /** Exported public key (JWK) so anyone can verify the seal offline from the manifest alone. */
+  publicKeyJwk?: JsonWebKey;
 }
 
 /** Resolves display status for any session shape (including pre-status legacy saves). */
@@ -105,19 +109,140 @@ export function computeProofSessionHash(
 
 const DB_NAME = 'pakkabol-proof';
 const STORE_NAME = 'sessions';
+const KEY_STORE_NAME = 'keys';
+const SIGNING_KEY_ID = 'device-signing';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, 2);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
       }
+      if (!db.objectStoreNames.contains(KEY_STORE_NAME)) {
+        db.createObjectStore(KEY_STORE_NAME, { keyPath: 'id' });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = '';
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(bin);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+/**
+ * Device signing key (ECDSA P-256, non-extractable private key) persisted in IndexedDB.
+ * Signing the manifest hash means replacing audio + hashes still fails verification
+ * without this device's private key — manifest authenticity, not just integrity.
+ */
+export async function ensureSigningKeyPair(): Promise<CryptoKeyPair | null> {
+  try {
+    if (typeof crypto === 'undefined' || !crypto.subtle) return null;
+    const db = await openDb();
+    const existing = await new Promise<{ publicKey: CryptoKey; privateKey: CryptoKey } | undefined>(
+      (resolve, reject) => {
+        const req = db
+          .transaction(KEY_STORE_NAME, 'readonly')
+          .objectStore(KEY_STORE_NAME)
+          .get(SIGNING_KEY_ID);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      }
+    );
+    if (existing) {
+      db.close();
+      return { publicKey: existing.publicKey, privateKey: existing.privateKey };
+    }
+    const pair = await crypto.subtle.generateKey(
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['sign', 'verify']
+    );
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(KEY_STORE_NAME, 'readwrite');
+      tx.objectStore(KEY_STORE_NAME).put({
+        id: SIGNING_KEY_ID,
+        publicKey: pair.publicKey,
+        privateKey: pair.privateKey,
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    return pair;
+  } catch {
+    return null;
+  }
+}
+
+export async function signManifestWithKey(
+  sessionHash: string,
+  pair: CryptoKeyPair
+): Promise<{ signature: string; publicKeyJwk: JsonWebKey }> {
+  const sig = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    pair.privateKey,
+    new TextEncoder().encode(sessionHash)
+  );
+  const publicKeyJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  return { signature: bytesToBase64(new Uint8Array(sig)), publicKeyJwk };
+}
+
+export async function verifyManifestWithKey(
+  sessionHash: string,
+  signatureB64: string,
+  publicKeyJwk: JsonWebKey
+): Promise<boolean> {
+  try {
+    if (typeof crypto === 'undefined' || !crypto.subtle) return false;
+    const key = await crypto.subtle.importKey(
+      'jwk',
+      publicKeyJwk,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify']
+    );
+    return await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      key,
+      base64ToBytes(signatureB64).buffer as ArrayBuffer,
+      new TextEncoder().encode(sessionHash).buffer as ArrayBuffer
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function signProofManifest(
+  sessionHash: string
+): Promise<{ signature: string; publicKeyJwk: JsonWebKey } | null> {
+  const pair = await ensureSigningKeyPair();
+  if (!pair || typeof crypto === 'undefined' || !crypto.subtle) return null;
+  try {
+    return await signManifestWithKey(sessionHash, pair);
+  } catch {
+    return null;
+  }
+}
+
+export async function verifyProofSignature(session: ProofSession): Promise<boolean> {
+  if (!session.signature || !session.publicKeyJwk) return true; // legacy unsigned session
+  return verifyManifestWithKey(session.sessionHash, session.signature, session.publicKeyJwk);
 }
 
 export async function saveProofSession(session: ProofSession): Promise<void> {

@@ -1,3 +1,4 @@
+import { computeLedgerSummary, LedgerEvent } from './ledger';
 import { isResolutionValidForComparison } from './receiptGate';
 import {
   GateStatus,
@@ -16,6 +17,7 @@ export interface ConversationContext {
   resolutions: Partial<Record<TermId, ResolutionRecord>>;
   gateStatus: GateStatus;
   proofSegments?: ProofSegment[];
+  ledgerEvents?: LedgerEvent[];
 }
 
 const ITEM_KEYWORDS: Array<{ word: string; label: string; tags: string[] }> = [
@@ -113,6 +115,25 @@ function itemAnswer(ctx: ConversationContext, item: (typeof ITEM_KEYWORDS)[numbe
 export function answerQuestion(question: string, ctx: ConversationContext): string {
   const q = question.toLowerCase();
   const has = (...words: string[]) => words.some((w) => q.includes(w));
+
+  // Ledger money questions are answered from derived ledger balances, never from transcript guesses.
+  if (
+    ctx.ledgerEvents &&
+    ctx.ledgerEvents.length > 0 &&
+    has('paid', 'pay', 'balance', 'amount', 'money', 'remaining', 'pending', 'owe', 'left')
+  ) {
+    const s = computeLedgerSummary(ctx.ledgerEvents);
+    const parts: string[] = [];
+    if (s.agreedTotal !== null) {
+      parts.push(`Agreed ${inr(s.agreedTotal)}${s.agreedBasis ? ` (${s.agreedBasis})` : ''}`);
+    }
+    parts.push(`paid (confirmed) ${inr(s.paidConfirmed)}`);
+    if (s.paidClaimedOnly > 0) parts.push(`claimed only ${inr(s.paidClaimedOnly)}`);
+    if (s.disputedTotal > 0) parts.push(`disputed ${inr(s.disputedTotal)}`);
+    if (s.refundedTotal > 0) parts.push(`refunded ${inr(s.refundedTotal)}`);
+    if (s.remaining !== null) parts.push(`remaining ${inr(s.remaining)}`);
+    return parts.join('; ') + '.';
+  }
 
   if (has('pending', 'remaining', 'balance', 'left to', 'not decided', 'open')) {
     const pending = pendingTerms(ctx);
