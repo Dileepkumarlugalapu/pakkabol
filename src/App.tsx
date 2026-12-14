@@ -14,6 +14,7 @@ import {
   toPartyConfirmation,
 } from './engine/consentBinder';
 import {
+  computeKeyFingerprint,
   computeProofSessionHash,
   deleteProofSession,
   getProofSessionStatus,
@@ -1385,6 +1386,18 @@ export default function App() {
       if (signed) {
         session.signature = signed.signature;
         session.publicKeyJwk = signed.publicKeyJwk;
+        // Anchor the device key fingerprint outside the manifest (first signing only):
+        // a forged manifest with an attacker keypair then fails the fingerprint check.
+        try {
+          if (!window.localStorage.getItem('pakkabol:signingFingerprint')) {
+            window.localStorage.setItem(
+              'pakkabol:signingFingerprint',
+              computeKeyFingerprint(signed.publicKeyJwk)
+            );
+          }
+        } catch {
+          // Storage unavailable — signature verification still applies via stored JWK.
+        }
       }
     } catch {
       // Unsigned sessions still carry the hash seal; signature is additive authenticity.
@@ -1504,6 +1517,20 @@ export default function App() {
   }
 
   async function loadSavedProof(session: ProofSession) {
+    if (session.signature && session.publicKeyJwk) {
+      let anchored: string | null = null;
+      try {
+        anchored = window.localStorage.getItem('pakkabol:signingFingerprint');
+      } catch {
+        anchored = null;
+      }
+      if (anchored && computeKeyFingerprint(session.publicKeyJwk) !== anchored) {
+        setSpeechError(
+          'Proof key fingerprint mismatch — this manifest was not signed by this device key. Segments not loaded.'
+        );
+        return;
+      }
+    }
     if (session.signature) {
       const authentic = await verifyProofSignature(session);
       if (!authentic) {

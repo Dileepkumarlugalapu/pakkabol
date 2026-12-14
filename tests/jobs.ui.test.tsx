@@ -33,6 +33,13 @@ describe('Jobs UI: two-job isolation (switch restores each job snapshot)', () =>
         technicianTranscript: 'Job B lender words',
       },
     });
+    (jobA as { ledgerEvents?: unknown[] }).ledgerEvents = [
+      { id: 'a-agreed', jobId: jobA.id, atIso: '2026-12-14T00:00:00.000Z', kind: 'agreed', amount: 1800, recordedBy: 'customer' },
+    ];
+    (jobB as { ledgerEvents?: unknown[] }).ledgerEvents = [
+      { id: 'b-agreed', jobId: jobB.id, atIso: '2026-12-14T00:00:00.000Z', kind: 'agreed', amount: 50000, recordedBy: 'customer' },
+      { id: 'b-claim', jobId: jobB.id, atIso: '2026-12-14T00:01:00.000Z', kind: 'payment-claimed', amount: 5000, purpose: 'partial', recordedBy: 'customer' },
+    ];
     window.localStorage.setItem(JOBS_STORAGE_KEY, JSON.stringify([jobA, jobB]));
     window.localStorage.setItem(ACTIVE_JOB_STORAGE_KEY, jobA.id);
     container = document.createElement('div');
@@ -64,6 +71,10 @@ describe('Jobs UI: two-job isolation (switch restores each job snapshot)', () =>
     expect(container.textContent).toContain('Bathroom repair');
     expect(container.textContent).toContain('House loan');
     expect(custArea().value).toBe('JOB A PRIVATE pipe total 1500');
+    // Ledger panel is scoped to the active job: Job A agreed 1800, no 50,000 anywhere.
+    const ledgerTextA = container.querySelector('[aria-label="Payment ledger"]')?.textContent ?? '';
+    expect(ledgerTextA).toContain('₹1,800');
+    expect(ledgerTextA).not.toContain('50,000');
 
     const openB = Array.from(container.querySelectorAll('button')).find(
       (b) => b.textContent?.includes('Open job') && !b.disabled
@@ -74,6 +85,10 @@ describe('Jobs UI: two-job isolation (switch restores each job snapshot)', () =>
     });
     expect(custArea().value).toBe('JOB B PRIVATE loan fifty thousand');
     expect(custArea().value).not.toContain('JOB A');
+    // Ledger follows the job switch: Job B agreed 50,000, no 1,800 leakage.
+    const ledgerTextB = container.querySelector('[aria-label="Payment ledger"]')?.textContent ?? '';
+    expect(ledgerTextB).toContain('₹50,000');
+    expect(ledgerTextB).not.toContain('₹1,800');
 
     // Switching back restores Job A exactly — nothing from Job B leaked in.
     const openA = Array.from(container.querySelectorAll('button')).find(

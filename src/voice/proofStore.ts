@@ -240,6 +240,23 @@ export async function signProofManifest(
   }
 }
 
+/**
+ * Stable fingerprint of a public key (canonical EC JWK fields). Anchored outside the
+ * manifest (device localStorage at first signing) so replacing BOTH signature and
+ * public key inside a manifest still fails: the replacement key's fingerprint differs.
+ */
+export function computeKeyFingerprint(publicKeyJwk: JsonWebKey): string {
+  return sha256Hex(
+    JSON.stringify({
+      crv: publicKeyJwk.crv ?? '',
+      kty: publicKeyJwk.kty ?? '',
+      n: publicKeyJwk.n ?? '',
+      x: publicKeyJwk.x ?? '',
+      y: publicKeyJwk.y ?? '',
+    })
+  );
+}
+
 export async function verifyProofSignature(session: ProofSession): Promise<boolean> {
   if (!session.signature || !session.publicKeyJwk) return true; // legacy unsigned session
   return verifyManifestWithKey(session.sessionHash, session.signature, session.publicKeyJwk);
