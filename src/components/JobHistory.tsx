@@ -15,6 +15,8 @@ export interface HistoryEntry {
   consents?: Partial<Record<Party, BoundConsentRecord>>;
   /** Preserves the scripted-demo watermark on re-run for demo-origin cards. */
   isDemoSampleMode?: boolean;
+  /** Owning job (job isolation). Undefined only for pre-jobs legacy entries (migrated on load). */
+  jobId?: string;
   cardText: string;
 }
 

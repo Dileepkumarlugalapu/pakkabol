@@ -292,6 +292,13 @@ body {
 .ambient-seg { background: #f9f7f1; border-radius: 8px; padding: 8px 10px; font-size: 0.9rem; }
 
 .proof-card { border-top: 5px solid #b45309; }
+.jobs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
+.job-card { border: 1px solid var(--border); border-left: 6px solid var(--border); border-radius: 12px; padding: 12px 14px; background: #fffdf6; }
+.job-card-active { border-color: var(--saffron); border-left-color: var(--saffron); background: #fffbeb; }
+.job-card strong { display: block; margin-bottom: 2px; }
+.job-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+.job-form input, .job-form select { min-height: 44px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-family: inherit; font-size: 0.95rem; }
+.job-form input { flex: 1 1 200px; }
 .records-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0 14px; }
 .record-stat { background: #f9f7f1; border-radius: 10px; padding: 12px; text-align: center; font-size: 0.86rem; color: var(--muted); }
 .record-stat b { font-size: 1.5rem; display: block; color: var(--ink); }

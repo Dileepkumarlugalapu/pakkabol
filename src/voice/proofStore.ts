@@ -15,6 +15,8 @@ export interface ProofSegment {
 
 export interface ProofSession {
   id: string;
+  /** Owning job (job isolation). Undefined only for pre-jobs legacy sessions (migrated on load). */
+  jobId?: string;
   savedAtIso: string;
   mimeType: string;
   /** Legacy single-blob sessions only; new sessions store audio per segment. */

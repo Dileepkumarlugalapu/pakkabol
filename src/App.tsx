@@ -21,6 +21,19 @@ import {
   ProofSession,
   saveProofSession,
 } from './voice/proofStore';
+import {
+  createJobRecord,
+  emptySnapshot,
+  JobDomain,
+  JobRecord,
+  JobSnapshot,
+  loadActiveJobId,
+  loadJobs,
+  moveProofSessionToJob,
+  saveActiveJobId,
+  saveJobs,
+  tagLegacyJobOwnership,
+} from './engine/jobs';
 import { DemoScenario, FROZEN_KITCHEN_PIPE_DEMO, SCENARIO_GALLERY } from './engine/demoScenarios';
 import { extractCommitments } from './engine/extractor';
 import { buildNeutralQuestion, selectNextIntervention } from './engine/intervention';
@@ -256,6 +269,11 @@ export default function App() {
   >([]);
   const [askText, setAskText] = useState('');
   const [askAnswer, setAskAnswer] = useState<string | null>(null);
+  const [jobs, setJobs] = useState<JobRecord[]>(() => loadJobs());
+  const [activeJobId, setActiveJobId] = useState<string>(() => loadActiveJobId(loadJobs()) ?? '');
+  const [newJobTitle, setNewJobTitle] = useState('');
+  const [newJobDomain, setNewJobDomain] = useState<JobDomain>('repair');
+  const [newJobCounterparty, setNewJobCounterparty] = useState('');
 
   const voiceRef = useRef<SpeechInputAdapter | null>(null);
   const customerTranscriptRef = useRef(customerTranscript);
@@ -278,8 +296,10 @@ export default function App() {
   const ambientSegmentRef = useRef('');
   const ambientRestartCountRef = useRef(0);
   const ambientAdvanceScheduledRef = useRef(false);
+  const jobsRef = useRef<JobRecord[]>(jobs);
+  const activeJobIdRef = useRef<string>(activeJobId);
   const resolutionDraftsRef = useRef<Partial<Record<TermId, string>>>({});
-  const prevResolutionTargetRef = useRef<TermId | null>(null);
+  const [lastTermSeen, setLastTermSeen] = useState<TermId | null>(null);
   const ambientLastActivityRef = useRef(0);
   const ambientAdvanceRef = useRef<() => Promise<void>>(async () => undefined);
   const ambientConsentStepRef = useRef<Party | null>(null);
@@ -303,6 +323,8 @@ export default function App() {
   resolutionsRef.current = resolutions;
   consentsRef.current = consents;
   activeConsentPromptRef.current = activeConsentPrompt;
+  jobsRef.current = jobs;
+  activeJobIdRef.current = activeJobId;
   ambientAdvanceRef.current = advanceAmbientTurn;
 
   const ttsRef = useRef<BrowserTTSAdapter | null>(null);
@@ -416,6 +438,22 @@ export default function App() {
     return comp;
   })();
 
+  // Per-term free-text drafts (adjust-state-during-render): switching terms stores the
+  // outgoing draft and loads the incoming term's draft, so a sentence can never carry
+  // into the wrong term's resolution box. Runs synchronously during render — no effect races.
+  const currentTermId = targetComp?.termId ?? null;
+  if (currentTermId !== lastTermSeen) {
+    if (lastTermSeen && currentTermId) {
+      resolutionDraftsRef.current[lastTermSeen] = resolutionDraftRef.current;
+      const nextDraft = resolutionDraftsRef.current[currentTermId] ?? '';
+      if (resolutionDraft !== nextDraft) setResolutionDraft(nextDraft);
+      if (resCustomerAck) setResCustomerAck(false);
+      if (resTechAck) setResTechAck(false);
+      if (resolutionError) setResolutionError(null);
+    }
+    setLastTermSeen(currentTermId);
+  }
+
   const targetBilingual = useMemo(
     () =>
       targetComp
@@ -458,17 +496,7 @@ export default function App() {
     if (!targetComp) return;
     // Per-term free-text drafts: switching terms must never carry one term's sentence
     // into another term's resolution box (a price sentence in Exclusions is invalid).
-    const prevTarget = prevResolutionTargetRef.current;
-    if (prevTarget && prevTarget !== targetComp.termId) {
-      resolutionDraftsRef.current[prevTarget] = resolutionDraftRef.current;
-      const nextDraft = resolutionDraftsRef.current[targetComp.termId] ?? '';
-      setResolutionDraft(nextDraft);
-      resolutionDraftRef.current = nextDraft;
-      setResCustomerAck(false);
-      setResTechAck(false);
-      setResolutionError(null);
-    }
-    prevResolutionTargetRef.current = targetComp.termId;
+    // Per-term draft swap is handled during render (see lastTermSeen below), not here.
     const cust = customerCommitments;
     const tech = technicianCommitments;
     const savedOwn = resolutions[targetComp.termId]
@@ -538,7 +566,11 @@ export default function App() {
   useEffect(() => {
     if (!gateResult.canIssueVerifiedCard || !verifiedCardText) return;
     setHistory((prev) => {
-      const existingIdx = prev.findIndex((e) => e.sessionHash === currentHash);
+      const existingIdx = prev.findIndex(
+        (e) =>
+          e.sessionHash === currentHash &&
+          (e.jobId ?? '') === (activeJobIdRef.current ?? '')
+      );
       if (existingIdx >= 0) {
         // Already saved: only upgrade the demo flag if it changed (older entries may lack it).
         if (prev[existingIdx].isDemoSampleMode === isDemoSampleMode) return prev;
@@ -563,6 +595,7 @@ export default function App() {
         resolutions,
         consents: invalidateStaleConsents(consentsRef.current, currentHash),
         isDemoSampleMode,
+        jobId: activeJobIdRef.current || undefined,
         cardText: verifiedCardText,
       };
       const next = [entry, ...prev].slice(0, 10);
@@ -585,15 +618,204 @@ export default function App() {
     };
   }, []);
 
-  // Load locally saved proof recordings (IndexedDB) once on mount.
+  function currentSnapshot(): JobSnapshot {
+    return {
+      customerLang,
+      technicianLang,
+      customerTranscript: customerTranscriptRef.current,
+      technicianTranscript: technicianTranscriptRef.current,
+      resolutions: resolutionsRef.current,
+      consents: consentsRef.current,
+      proofSessionId: proofSession?.id ?? null,
+    };
+  }
+
+  function applySnapshot(snapshot: JobSnapshot, proofs: ProofSession[] = savedProofSessions) {
+    setCustomerLang(snapshot.customerLang);
+    setTechnicianLang(snapshot.technicianLang);
+    setCustomerTranscript(snapshot.customerTranscript);
+    customerTranscriptRef.current = snapshot.customerTranscript;
+    setTechnicianTranscript(snapshot.technicianTranscript);
+    technicianTranscriptRef.current = snapshot.technicianTranscript;
+    setResolutions(snapshot.resolutions);
+    resolutionsRef.current = snapshot.resolutions;
+    setConsents(snapshot.consents);
+    consentsRef.current = snapshot.consents;
+    setActiveConsentPrompt(null);
+    activeConsentPromptRef.current = null;
+    const sp = snapshot.proofSessionId
+      ? proofs.find((s) => s.id === snapshot.proofSessionId) ?? null
+      : null;
+    setProofSession(sp);
+    setProofAudioUrl(sp?.blob ? URL.createObjectURL(sp.blob) : null);
+    setResolutionTarget(null);
+    setResolutionDraft('');
+    resolutionDraftRef.current = '';
+    resolutionDraftsRef.current = {};
+    setLastTermSeen(null);
+    setResCustomerAck(false);
+    setResTechAck(false);
+    setResolutionError(null);
+  }
+
+  function persistJobsWithCurrentSnapshot(): JobRecord[] {
+    const nowIso = new Date().toISOString();
+    const next = jobsRef.current.map((j) =>
+      j.id === activeJobIdRef.current
+        ? { ...j, snapshot: currentSnapshot(), updatedAtIso: nowIso }
+        : j
+    );
+    saveJobs(next);
+    setJobs(next);
+    return next;
+  }
+
+  function switchJob(nextId: string) {
+    const target = jobsRef.current.find((j) => j.id === nextId);
+    if (!target || nextId === activeJobIdRef.current) return;
+    stopGuided();
+    stopAmbient(false);
+    stopActiveVoice();
+    persistJobsWithCurrentSnapshot();
+    applySnapshot(target.snapshot);
+    setActiveJobId(nextId);
+    activeJobIdRef.current = nextId;
+    saveActiveJobId(nextId);
+    try {
+      window.scrollTo({ top: 0 });
+    } catch {
+      // Ignore scroll failures in exotic environments
+    }
+  }
+
+  function createJob() {
+    const title = newJobTitle.trim();
+    if (!title) return;
+    stopGuided();
+    stopAmbient(false);
+    stopActiveVoice();
+    const withCurrent = persistJobsWithCurrentSnapshot();
+    const rec = createJobRecord({
+      title,
+      domain: newJobDomain,
+      counterparty: newJobCounterparty,
+    });
+    const next = [...withCurrent, rec];
+    saveJobs(next);
+    setJobs(next);
+    applySnapshot(rec.snapshot);
+    setActiveJobId(rec.id);
+    activeJobIdRef.current = rec.id;
+    saveActiveJobId(rec.id);
+    setNewJobTitle('');
+    setNewJobCounterparty('');
+    setNewJobDomain('repair');
+  }
+
+  function toggleArchiveJob(job: JobRecord) {
+    const nowIso = new Date().toISOString();
+    const next = jobsRef.current.map((j) =>
+      j.id === job.id
+        ? {
+            ...j,
+            status: j.status === 'archived' ? ('active' as const) : ('archived' as const),
+            updatedAtIso: nowIso,
+            auditTrail: [
+              ...j.auditTrail,
+              {
+                atIso: nowIso,
+                action: j.status === 'archived' ? 'restored' : 'archived',
+                detail: j.title,
+              },
+            ],
+          }
+        : j
+    );
+    saveJobs(next);
+    setJobs(next);
+  }
+
+  async function moveProofToJob(session: ProofSession, toJobId: string) {
+    const result = moveProofSessionToJob(jobsRef.current, session, toJobId);
+    if (!result) return;
+    saveJobs(result.jobs);
+    setJobs(result.jobs);
+    try {
+      await saveProofSession(result.session);
+    } catch {
+      // In-memory move below still applies for this visit.
+    }
+    setSavedProofSessions((prev) =>
+      prev.map((s) => (s.id === result.session.id ? result.session : s))
+    );
+    if (proofSession?.id === session.id) setProofSession(result.session);
+  }
+
+  // Mount: migrate legacy data into a default job, load proof sessions, and (when no
+  // session-recovery prompt is pending) restore the active job's snapshot. Nothing
+  // legacy disappears: untagged history/proof items are assigned to the legacy job.
   useEffect(() => {
     let alive = true;
-    void listProofSessions().then((list) => {
-      if (alive) setSavedProofSessions(list);
-    });
+    void (async () => {
+      let jobsList = loadJobs();
+      if (jobsList.length === 0) {
+        const legacySession = loadSessionState();
+        const legacyJob = createJobRecord({
+          title: legacySession ? 'Migrated agreement' : 'My first job',
+          domain: 'repair',
+          counterparty: '',
+          snapshot: legacySession
+            ? {
+                customerLang: legacySession.customerLang,
+                technicianLang: legacySession.technicianLang,
+                customerTranscript: legacySession.customerTranscript,
+                technicianTranscript: legacySession.technicianTranscript,
+                resolutions: legacySession.resolutions ?? {},
+                consents: legacySession.consents ?? {},
+                proofSessionId: null,
+              }
+            : emptySnapshot(),
+        });
+        jobsList = [legacyJob];
+        saveJobs(jobsList);
+      }
+      const actId = loadActiveJobId(jobsList) ?? jobsList[0].id;
+      setHistory((prev) => {
+        if (!prev.some((h) => !h.jobId)) return prev;
+        const tagged = tagLegacyJobOwnership(prev, [], actId).history;
+        try {
+          window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(tagged));
+        } catch {
+          // Ignore storage errors
+        }
+        return tagged;
+      });
+      const proofsRaw = await listProofSessions();
+      const taggedProofs = tagLegacyJobOwnership([], proofsRaw, actId).proof;
+      for (let i = 0; i < proofsRaw.length; i++) {
+        if (!proofsRaw[i].jobId) {
+          try {
+            await saveProofSession(taggedProofs[i]);
+          } catch {
+            // Ignore per-session save failures; in-memory tagging still applies.
+          }
+        }
+      }
+      if (!alive) return;
+      setJobs(jobsList);
+      setActiveJobId(actId);
+      activeJobIdRef.current = actId;
+      saveActiveJobId(actId);
+      setSavedProofSessions(taggedProofs);
+      if (!pendingRecovery) {
+        const activeJob = jobsList.find((j) => j.id === actId);
+        if (activeJob) applySnapshot(activeJob.snapshot, taggedProofs);
+      }
+    })();
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -992,6 +1214,7 @@ export default function App() {
         typeof crypto !== 'undefined' && 'randomUUID' in crypto
           ? crypto.randomUUID()
           : `proof-${Date.now()}`,
+      jobId: activeJobIdRef.current || undefined,
       savedAtIso,
       mimeType: firstBlobType || 'audio/webm',
       segments,
@@ -1670,7 +1893,12 @@ export default function App() {
   }
 
   function loadHistoryEntry(entry: HistoryEntry) {
+    // Isolation first: re-running a card switches to its owning job before applying it.
+    if (entry.jobId && entry.jobId !== activeJobIdRef.current) {
+      switchJob(entry.jobId);
+    }
     stopGuided();
+    stopAmbient(false);
     stopActiveVoice();
     setCustomerLang(entry.customerLang);
     setTechnicianLang(entry.technicianLang);
@@ -1699,8 +1927,13 @@ export default function App() {
     }
   }
 
+  const activeProofSessions = savedProofSessions.filter(
+    (s) => (s.jobId ?? activeJobId) === activeJobId
+  );
   const recentRecords = [
-    ...history.map((h) => ({
+    ...history
+      .filter((h) => (h.jobId ?? activeJobId) === activeJobId)
+      .map((h) => ({
       key: `h-${h.id}`,
       at: new Date(h.savedAtIso).getTime(),
       title: `Agreement · ${h.customerLang} ↔ ${h.technicianLang}`,
@@ -1708,7 +1941,7 @@ export default function App() {
       actionLabel: 'Re-run',
       onAction: () => loadHistoryEntry(h),
     })),
-    ...savedProofSessions.map((s) => ({
+    ...activeProofSessions.map((s) => ({
       key: `p-${s.id}`,
       at: new Date(s.savedAtIso).getTime(),
       title: `Recording · ${s.segments.length} segments`,
@@ -1857,6 +2090,88 @@ export default function App() {
         </div>
       )}
 
+      <section className="card" aria-label="Your jobs" style={{ marginBottom: 14 }}>
+        <div className="party-header">
+          <h2 style={{ margin: 0 }}>🗂 Your jobs</h2>
+          <span className="pill">Separate jobs · never mixed</span>
+        </div>
+        <p className="mic-hint" style={{ marginTop: 0 }}>
+          Each agreement lives in its own job — recordings, amounts and proofs never leak between jobs, even for the same person.
+        </p>
+        <div className="jobs-grid">
+          {jobs.map((job) => {
+            const isActive = job.id === activeJobId;
+            const recCount = savedProofSessions.filter((s) => s.jobId === job.id).length;
+            const agrCount = history.filter((h) => h.jobId === job.id).length;
+            return (
+              <article key={job.id} className={`job-card ${isActive ? 'job-card-active' : ''}`}>
+                <strong>{job.title}</strong>
+                <span className="history-sub">
+                  {job.domain}
+                  {job.counterparty ? ` · ${job.counterparty}` : ''} · {recCount} recordings · {agrCount} agreements
+                  {job.status === 'archived' ? ' · archived' : ''}
+                </span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className={`btn ${isActive ? 'btn-primary' : ''}`}
+                    style={{ minHeight: 36, padding: '4px 12px', fontSize: '0.82rem' }}
+                    disabled={isActive}
+                    onClick={() => switchJob(job.id)}
+                  >
+                    {isActive ? '✓ Open job' : 'Open job →'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ minHeight: 36, padding: '4px 12px', fontSize: '0.82rem' }}
+                    onClick={() => toggleArchiveJob(job)}
+                  >
+                    {job.status === 'archived' ? 'Restore' : 'Archive'}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+        <div className="job-form">
+          <input
+            type="text"
+            aria-label="New job title"
+            placeholder="New job title (e.g. Bathroom repair)"
+            value={newJobTitle}
+            onChange={(e) => setNewJobTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') createJob();
+            }}
+          />
+          <select
+            aria-label="New job domain"
+            value={newJobDomain}
+            onChange={(e) => setNewJobDomain(e.target.value as JobDomain)}
+          >
+            <option value="repair">Repair</option>
+            <option value="construction">Construction</option>
+            <option value="loan">Loan</option>
+            <option value="transport">Transport</option>
+            <option value="general">General</option>
+          </select>
+          <input
+            type="text"
+            aria-label="New job counterparty"
+            placeholder="With (e.g. Ravi, plumber)"
+            value={newJobCounterparty}
+            onChange={(e) => setNewJobCounterparty(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') createJob();
+            }}
+          />
+          <button type="button" className="btn btn-primary" disabled={!newJobTitle.trim()} onClick={createJob}>
+            + Create job
+          </button>
+        </div>
+      </section>
+
       <ScenarioGallery scenarios={SCENARIO_GALLERY} activeScenarioId={activeScenarioId} onLoad={(s) => { stopGuided(); loadScenarioData(s); scrollToId('parties-section'); }} />
 
       <div className="card stage-bar" aria-label="Stage backup controls">
@@ -1948,11 +2263,11 @@ export default function App() {
             </div>
             <div className="records-stats">
               <div className="record-stat">
-                <b>{savedProofSessions.length}</b>
+                <b>{activeProofSessions.length}</b>
                 Recordings
               </div>
               <div className="record-stat">
-                <b>{history.length}</b>
+                <b>{history.filter((h) => (h.jobId ?? activeJobId) === activeJobId).length}</b>
                 Verified agreements
               </div>
               <div className="record-stat">
@@ -2178,9 +2493,9 @@ export default function App() {
             )}
             {savedProofSessions.length > 0 && (
               <div style={{ marginTop: 12 }}>
-                <strong>Saved proof sessions on this device ({savedProofSessions.length})</strong>
+                <strong>Saved proof sessions in this job ({activeProofSessions.length})</strong>
                 <div className="history-list" style={{ marginTop: 8 }}>
-                  {savedProofSessions.map((s) => (
+                  {activeProofSessions.map((s) => (
                     <div key={s.id} className="history-row">
                       <div>
                         <strong>{new Date(s.savedAtIso).toLocaleString()}</strong>
@@ -2192,6 +2507,25 @@ export default function App() {
                         <button type="button" className="btn" onClick={() => loadSavedProof(s)}>
                           Load segments
                         </button>
+                        <select
+                          aria-label="Move this proof to another job"
+                          className="btn"
+                          defaultValue=""
+                          onChange={(e) => {
+                            const toJobId = e.target.value;
+                            if (toJobId) void moveProofToJob(s, toJobId);
+                            e.target.value = '';
+                          }}
+                        >
+                          <option value="">Move to job…</option>
+                          {jobs
+                            .filter((j) => j.id !== activeJobId)
+                            .map((j) => (
+                              <option key={j.id} value={j.id}>
+                                {j.title}
+                              </option>
+                            ))}
+                        </select>
                         <button
                           type="button"
                           className="btn"
