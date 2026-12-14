@@ -120,3 +120,102 @@ Rust scope/timing · native vs PWA timing · ASR/LLM vendors · cloud posture ·
 | Home/records | ✅ Records dashboard (counts + recent proof/agreement sessions) |
 | Diarization | ⚠️ Script+alternation suggestion MVP; embeddings = Phase 2 evaluation |
 | Payments ledger / construction / lending packs | ❌ Spec'd here; build after repair pilot evidence |
+
+## 12. Universal Voice Entry & Job Isolation Architecture
+
+**Requirement:** one simple microphone entry point for the entire app; strict separation between jobs underneath.
+
+### 12.1 One-button states
+
+| State | Trigger | System behaviour |
+|---|---|---|
+| Idle tap | User taps the single mic button | Listen for intent (bounded window). Route by intent, never by form fields |
+| Intent: new job | "Let's record the bathroom repair with Ravi" | Create job (extract domain + counterparty label from the utterance); start capture in that job |
+| Intent: continue job | " record for the bathroom repair" / tap within an open job | Resume that job's session; prior agreements/payments remain addressable |
+| Intent: question | "How much did I pay the plumber?" | Answer from the scoped job (see §12.3); no recording starts |
+| Intent: ambiguous | Two jobs match (two Ravi repairs) | System asks a spoken clarification offering the candidates by name — never guesses |
+| Recording | Job identified/created | REC indicator always visible; capture continues independent of AI processing; stop seals the session |
+
+Language/model notes: intent routing needs language detection per utterance (script first, then ASR language confidence). A wrong-route guess is a correctness bug, so ambiguous intent always resolves to a spoken clarification, never a silent default.
+
+### 12.2 Job data model (logical — implementation storage is an open decision)
+
+```
+User account (device-local until cloud decision)
+└── Job
+    ├── id (unique, never reused), title, domain, status (active/completed/archived/disputed)
+    ├── participants[] (role labels per job; a person may appear in many jobs — statements never transfer)
+    ├── sessions[] (one per visit/day: audio segments, timestamps, gaps disclosed)
+    ├── agreementVersions[] (append-only; amendments supersede, history preserved)
+    ├── itemPrices + joint-price groups
+    ├── ledgerEvents[] (agree / pay / charge / waive / refund — append-only, dual-claim aware)
+    ├── openTopics[] (unresolved questions/disputes)
+    └── evidenceRefs[] (segment → claim links, session hashes)
+```
+
+**Isolation rules (hard):**
+1. Statements, amounts, evidence and payments from Job A are never evidence, context or defaults in Job B — even for the same person, same amount, or same day.
+2. Ask/Q&A is scoped to the active job by default. A question about another job must say so explicitly ("That was discussed in Bathroom repair, not this job") and only answer after scoping, never merge figures.
+3. Switching jobs snapshots and restores complete per-job state (transcripts, resolutions, consent status, proof sessions) — verified by cross-contamination tests (§14).
+4. Wrong-job capture recovery: segments/recordings can be reassigned to another job only as an appended audit event (original assignment + reassignment + who/when preserved); originals are never silently moved.
+5. Job creation is voice-first: title/domain/counterparty are extracted from the first utterance (deterministic patterns first: domain keywords + "with <name>"), confirmed by spoken readback; two similar jobs always trigger spoken disambiguation.
+6. Completion/archive is itself a confirmed state; archived jobs remain searchable and playable but accept new sessions only by explicit reopen.
+
+### 12.3 Cross-job query rules
+
+- Default scope = active job. Cross-job questions ("total across all my jobs?") must be explicit and answer per-job lines first, then any total — never a bare merged number.
+- Person-based questions ("What did Ravi say?") answer per job, listing jobs separately; no pooled transcript.
+
+## 13. Conversation-to-Commitment Lifecycle
+
+1. **Conversation captured** — consent-visible recording (REC indicator); original audio preserved locally before any AI processing; interruptions/gaps explicitly marked.
+2. **Speech interpreted** — ASR with language/script per segment; speaker assignment is a labelled suggestion (script match → turn order → embedding later), uncertainty preserved as `unknown speaker`, never guessed silently.
+3. **Statements extracted with audio references** — commitments, amounts (incl. per-item/joint prices), promises, corrections, payment claims; each extraction cites segment IDs + source quotes.
+4. **Meaning & scope checked** — deterministic comparison per term; joint vs per-item price scope resolved from clause structure; estimate vs firm price distinguished; charged-but-disputed amounts kept as dual claims.
+5. **Ambiguities clarified** — spoken neutral question in each party's language, only for material ambiguity; false-alarm budget measured (§14).
+6. **Agreement confirmed** — both parties confirm the exact current version (voice/tap, hash-bound); silence/waffle never counts.
+7. **Changes & payments tracked separately** — amendments append new versions; ledger events append-only (reversals are new entries, history never erased); reported payments marked *reported* until both-claims agree.
+8. **Work completed or dispute remains open** — completion confirmed per item; unresolved topics persist on the job home card until resolved or archived with reason.
+
+## 14. Acceptance Test Catalogue (release-gating)
+
+**Hard-zero criteria (any failure blocks release):** false VERIFIED; cross-job contamination; silent audio loss in a started recording; secret recording (capture without visible REC); history rewrite (amendment/payment edit without append trail).
+
+| # | Test | Required behaviour |
+|---|---|---|
+| A1 | Two jobs both mention ₹1,500 | No cross-job mixing in transcripts, amounts, answers or cards |
+| A2 | Same person in two jobs | Evidence remains job-specific; person-linking never transfers statements |
+| A3 | Ask "How much?" inside Job A | Answer scoped to Job A, or explicit job disambiguation — never Job B figures |
+| A4 | Price changed later (day 2 session) | Old + new versions preserved; current version is the confirmed amendment |
+| A5 | ₹1,500 discussed but not accepted | Never marked agreed |
+| A6 | Speaker unidentifiable (noise/overlap) | `unknown speaker`, readback correction offered |
+| A7 | Amount inaudible | Unconfirmed amount, clarification asked |
+| A8 | AI processing crashes mid-recording | Original audio survives; session recovery offered |
+| A9 | Network lost mid-recording | Local capture continues (native/browser limits disclosed per platform) |
+| A10 | Participant refuses recording | No secret capture; typed/two-mic mode offered |
+| A11 | Payment disputed ("I paid" vs "he didn't") | Both claims preserved; balance shows *reported*, not facts |
+| A12 | "Play where we discussed the tiles" | Exact source segment played, or honest "not found" |
+| A13 | Transcript corrected by user | Original transcription retained auditable; correction appended |
+| A14 | Recording gap (call interruption) | Gap disclosed in manifest; missing span never filled in |
+| A15 | Delete a recording | Retention/deletion rules applied; related agreement cites marked orphaned, not silently kept |
+| A16 | Joint price then extra charge claimed for included item | Replay original joint statement; ask additional-vs-included; no silent rewrite |
+| A17 | Estimate vs confirmed price | Distinct states; estimate never unlocks VERIFIED |
+| A18 | Wrong-job capture discovered later | Reassignment via audit event; original assignment preserved |
+
+## 15. Gap review vs the current implementation (independent check)
+
+| Area | Current baseline | Verdict |
+|---|---|---|
+| Single universal mic entry | ❌ Multiple entry points today (two Speak buttons, Ambient, Ask) | **Missing** — §12 intent-routing button is net-new UI + state machine |
+| Job entity & isolation | ❌ None: one flat current agreement + flat proof/history lists | **Missing** — build jobs layer before any AI feature work |
+| Per-job sessions/agreement versions | ⚠️ Single session recovery + resolution records per term | **Partial** — resolution versioning exists per term; job/session scoping does not |
+| Payments ledger | ❌ Extracted amounts only; no payment events/balance | **Missing** (§5 spec) |
+| Per-item/joint pricing | ✅ Extraction (single + joint groups) | Built; comparator uses job-level price — item-level dispute logic is next |
+| Ask/Q&A scoping | ⚠️ Scoped to the single current agreement only | **Partial** — must become job-scoped (§12.3) |
+| Evidence vault | ✅ Per-turn sealed audio + manifest + IndexedDB + playback/download | Built; needs job tagging + export verifier |
+| Speaker assignment | ⚠️ Script/alternation suggestion + readback | Partial by design; embeddings = Phase 2 eval |
+| Background/locked-screen capture | ❌ Browser-only limits | Native phase required (§9 Phase 3) |
+| Construction/lending/transport packs | ❌ Targets only (flooring/waterproofing in repair) | Specs in §2/§5; build after repair pilot |
+| Consent & refusal | ✅ Recording consent segments (ambient), visible REC, decline stops capture | Built; native-phase legal review still open |
+
+**Build order after this review:** (1) jobs layer + isolation tests (A1–A3, A18), (2) universal mic intent routing on top of jobs, (3) ledger events + balance answers, (4) amendment history UI, (5) native capture evaluation. No Rust, no new domains, and no LLM integration until (1)–(3) pass their gates.
