@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { classifySpokenConsent, isSpokenAffirmative } from '../src/engine/consentBinder';
 import {
@@ -7,9 +8,12 @@ import {
   detectSegmentLang,
 } from '../src/engine/ambientTurns';
 import {
+  computeProofSessionHash,
   getProofSessionStatus,
+  hashBlobSha256,
   ProofSession,
   resolveProofSessionStatus,
+  verifySegmentIntegrity,
 } from '../src/voice/proofStore';
 
 const EN_TE: [AmbientPartyConfig, AmbientPartyConfig] = [
@@ -50,6 +54,62 @@ describe('Proof recording status distinctions (complete/interrupted/partial)', (
     expect(getProofSessionStatus(legacy)).toBe('interrupted');
     const legacyDone = { complete: true } as unknown as ProofSession;
     expect(getProofSessionStatus(legacyDone)).toBe('complete');
+  });
+});
+
+describe('Segment-level audio integrity (independent of session status)', () => {
+  it('hashes blob bytes to the same SHA-256 as node crypto', async () => {
+    const blob = new Blob(['hello proof'], { type: 'audio/webm' });
+    const expected = createHash('sha256').update('hello proof').digest('hex');
+    expect(await hashBlobSha256(blob)).toBe(expected);
+  });
+
+  it('verifies intact segments and rejects tampered audio', async () => {
+    const blob = new Blob(['original voice bytes'], { type: 'audio/webm' });
+    const seg = {
+      party: 'customer',
+      kind: 'conversation',
+      text: 'hello',
+      startMs: 0,
+      endMs: 1000,
+      by: 'script',
+      blob,
+      segmentHash: await hashBlobSha256(blob),
+    } as never;
+    expect(await verifySegmentIntegrity(seg)).toBe(true);
+    const tampered = {
+      ...(seg as object),
+      blob: new Blob(['altered voice bytes'], { type: 'audio/webm' }),
+    } as never;
+    expect(await verifySegmentIntegrity(tampered)).toBe(false);
+  });
+
+  it('session manifest hash changes when a segment hash changes', () => {
+    const base = [
+      {
+        party: 'customer',
+        kind: 'conversation',
+        text: 'hello',
+        startMs: 0,
+        endMs: 1000,
+        by: 'script',
+        segmentHash: 'aaa',
+      },
+    ] as never[];
+    const other = [
+      {
+        party: 'customer',
+        kind: 'conversation',
+        text: 'hello',
+        startMs: 0,
+        endMs: 1000,
+        by: 'script',
+        segmentHash: 'bbb',
+      },
+    ] as never[];
+    expect(computeProofSessionHash(base, '2026-12-14T00:00:00.000Z')).not.toBe(
+      computeProofSessionHash(other, '2026-12-14T00:00:00.000Z')
+    );
   });
 });
 

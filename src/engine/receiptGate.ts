@@ -40,8 +40,7 @@ const SHA256_K = [
  * hash, whose small space allowed second-preimage collisions that could keep
  * stale consent alive after a transcript edit.
  */
-export function sha256Hex(message: string): string {
-  const bytes = new TextEncoder().encode(message);
+export function sha256Bytes(bytes: Uint8Array): string {
   const bitLength = bytes.length * 8;
   const paddedLength = (((bytes.length + 8) >> 6) + 1) << 6;
   const buffer = new Uint8Array(paddedLength);
@@ -81,6 +80,10 @@ export function sha256Hex(message: string): string {
     ];
   }
   return H.map((x) => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+export function sha256Hex(message: string): string {
+  return sha256Bytes(new TextEncoder().encode(message));
 }
 
 function fnv1aHash(payload: string): string {

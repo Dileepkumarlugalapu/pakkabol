@@ -1,4 +1,4 @@
-import { sha256Hex } from '../engine/receiptGate';
+import { sha256Bytes, sha256Hex } from '../engine/receiptGate';
 import { Party } from '../engine/schema';
 
 export interface ProofSegment {
@@ -11,6 +11,35 @@ export interface ProofSegment {
   by: 'script' | 'alternation';
   /** Per-turn recording (new MediaRecorder per turn — no pause/resume timeline drift). */
   blob?: Blob;
+  /** SHA-256 of this segment's audio bytes — segment-level integrity, independent of session status. */
+  segmentHash?: string;
+}
+
+/** SHA-256 hex of a blob's raw bytes (WebCrypto when available, synchronous core as fallback). */
+export async function hashBlobSha256(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch {
+    // Fall through to the synchronous core below.
+  }
+  return sha256Bytes(bytes);
+}
+
+/**
+ * Segment-level integrity: recomputes the audio hash and compares with the sealed value.
+ * Segments without a stored hash (legacy) pass — session-level status still applies.
+ */
+export async function verifySegmentIntegrity(seg: ProofSegment): Promise<boolean> {
+  if (!seg.blob || !seg.segmentHash) return true;
+  try {
+    return (await hashBlobSha256(seg.blob)) === seg.segmentHash;
+  } catch {
+    return false;
+  }
 }
 
 export type ProofSessionStatus = 'complete' | 'interrupted' | 'partial';
@@ -68,6 +97,7 @@ export function computeProofSessionHash(
         startMs: Math.round(s.startMs),
         endMs: Math.round(s.endMs),
         by: s.by,
+        segHash: s.segmentHash ?? null,
       })),
     })
   );

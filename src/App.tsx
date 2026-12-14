@@ -17,11 +17,13 @@ import {
   computeProofSessionHash,
   deleteProofSession,
   getProofSessionStatus,
+  hashBlobSha256,
   listProofSessions,
   ProofSegment,
   ProofSession,
   resolveProofSessionStatus,
   saveProofSession,
+  verifySegmentIntegrity,
 } from './voice/proofStore';
 import {
   createJobRecord,
@@ -1101,7 +1103,14 @@ export default function App() {
     };
     // Per-turn recorder: stop it here so this segment owns a complete, playable audio file.
     const blob = await stopTurnRecorder();
-    if (blob && blob.size > 0) seg.blob = blob;
+    if (blob && blob.size > 0) {
+      seg.blob = blob;
+      try {
+        seg.segmentHash = await hashBlobSha256(blob);
+      } catch {
+        // Segment remains playable; session manifest still seals its metadata.
+      }
+    }
     ambientSegmentsRef.current = [...ambientSegmentsRef.current, seg];
     void persistDraftProof();
     // Consent segments are proof only — they never enter the agreement transcripts.
@@ -1332,7 +1341,18 @@ export default function App() {
     await startAmbientTurn('customer', 'conversation');
   }
 
-  function playProofSegment(audioUrl: string | null, seg: ProofSegment) {
+  async function playProofSegment(audioUrl: string | null, seg: ProofSegment) {
+    // Segment-level integrity is independent of session status: verify the audio bytes
+    // against their sealed hash before playing — tampered audio is never presented as proof.
+    if (seg.blob && seg.segmentHash) {
+      const intact = await verifySegmentIntegrity(seg);
+      if (!intact) {
+        setSpeechError(
+          'Integrity check failed for this proof segment — audio may be altered or corrupted. Segment not played.'
+        );
+        return;
+      }
+    }
     const el = proofAudioRef.current;
     if (!el) return;
     if (seg.blob) {
@@ -2748,7 +2768,7 @@ export default function App() {
                         type="button"
                         className="btn"
                         style={{ minHeight: 34, padding: '2px 10px', fontSize: '0.8rem', marginLeft: 6 }}
-                        onClick={() => playProofSegment(proofAudioUrl, seg)}
+                        onClick={() => void playProofSegment(proofAudioUrl, seg)}
                         disabled={!seg.blob && !proofAudioUrl}
                       >
                         🔊 Play proof
