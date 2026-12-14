@@ -292,6 +292,14 @@ body {
 .ambient-seg { background: #f9f7f1; border-radius: 8px; padding: 8px 10px; font-size: 0.9rem; }
 
 .proof-card { border-top: 5px solid #b45309; }
+.universal-card { border-top: 5px solid var(--saffron); margin-bottom: 14px; }
+.universal-row { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.universal-mic {
+  width: 96px; height: 96px; border-radius: 50%; flex: 0 0 auto; cursor: pointer;
+  background: linear-gradient(150deg, #f59e0b, #d97706); border: none;
+  box-shadow: 0 10px 28px rgba(217, 119, 6, 0.45); color: #1c1206;
+}
+.universal-mic-live { background: #dc2626; color: #fff; animation: pulse-ring 1.2s ease-in-out infinite; }
 .jobs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 4px; }
 .job-card { border: 1px solid var(--border); border-left: 6px solid var(--border); border-radius: 12px; padding: 12px 14px; background: #fffdf6; }
 .job-card-active { border-color: var(--saffron); border-left-color: var(--saffron); background: #fffbeb; }

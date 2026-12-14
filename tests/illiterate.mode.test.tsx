@@ -25,6 +25,10 @@ const ALL_KEYS: NoReadPromptKey[] = [
   'listenTerms',
   'yourTurn',
   'recordConsent',
+  'intentHelp',
+  'intentAmbiguous',
+  'recordingStarted',
+  'jobOpened',
 ];
 
 describe('No-Read Mode prompts (illiterate-first spoken lines)', () => {

@@ -12,7 +12,11 @@ export type NoReadPromptKey =
   | 'confirmAsk'
   | 'listenTerms'
   | 'yourTurn'
-  | 'recordConsent';
+  | 'recordConsent'
+  | 'intentHelp'
+  | 'intentAmbiguous'
+  | 'recordingStarted'
+  | 'jobOpened';
 
 /**
  * Short, simple spoken sentences for users who cannot read the screen.
@@ -33,6 +37,10 @@ const PROMPTS: Record<string, Record<NoReadPromptKey, string>> = {
     listenTerms: 'Listen carefully to both sides.',
     yourTurn: 'Your turn. Please speak now.',
     recordConsent: 'This conversation will be recorded on this phone only, as proof. Please say yes if you agree.',
+    intentHelp: 'Say a question, or say: start a new recording, or say a job name to open it.',
+    intentAmbiguous: 'Did you mean {names}? Say the name.',
+    recordingStarted: 'Recording started for {title}.',
+    jobOpened: '{title} opened.',
   },
   hi: {
     agreed: 'सहमत। दोनों ने एक ही बात कही।',
@@ -47,6 +55,10 @@ const PROMPTS: Record<string, Record<NoReadPromptKey, string>> = {
     listenTerms: 'दोनों पक्षों को ध्यान से सुनें।',
     yourTurn: 'आपकी बारी। अब बोलिए।',
     recordConsent: 'यह बातचीत केवल इस फोन में, सबूत के लिए रिकॉर्ड होगी। यदि सहमत हैं तो हाँ कहें।',
+    intentHelp: 'प्रश्न पूछें, या कहें: नई रिकॉर्डिंग शुरू करें, या किसी जॉब का नाम कहें।',
+    intentAmbiguous: 'क्या आपका मतलब {names} है? नाम कहें।',
+    recordingStarted: '{title} के लिए रिकॉर्डिंग शुरू।',
+    jobOpened: '{title} खोला गया।',
   },
   te: {
     agreed: 'అంగీకారం. ఇద్దరూ ఒకే మాట చెప్పారు.',
@@ -61,6 +73,10 @@ const PROMPTS: Record<string, Record<NoReadPromptKey, string>> = {
     listenTerms: 'ఇద్దరి మాటలు జాగ్రత్తగా వినండి.',
     yourTurn: 'మీ వంతు. ఇప్పుడు మాట్లాడండి.',
     recordConsent: 'ఈ సంభాషణ ఈ ఫోన్‌లోనే, సాక్ష్యం కోసం రికార్డ్ అవుతుంది. అంగీకరిస్తే అవును అని చెప్పండి.',
+    intentHelp: 'ప్రశ్న అడగండి, లేదా: కొత్త రికార్డింగ్ ప్రారంభించండి, లేదా జాబ్ పేరు చెప్పండి.',
+    intentAmbiguous: 'మీరు అంటున్నది {names} నా? పేరు చెప్పండి.',
+    recordingStarted: '{title} కోసం రికార్డింగ్ ప్రారంభించబడింది.',
+    jobOpened: '{title} తెరవబడింది.',
   },
   kn: {
     // PENDING_NATIVE_REVIEW
@@ -76,6 +92,10 @@ const PROMPTS: Record<string, Record<NoReadPromptKey, string>> = {
     listenTerms: 'ಇಬ್ಬರ ಮಾತುಗಳನ್ನು ಜಾಗ್ರತೆಯಿಂದ ಕೇಳಿ.',
     yourTurn: 'ನಿಮ್ಮ ಸರದಿ. ಈಗ ಮಾತನಾಡಿ.',
     recordConsent: 'ಈ ಸಂಭಾಷಣೆ ಈ ಫೋನ್‌ನಲ್ಲಿ ಮಾತ್ರ, ಪುರಾವೆಗಾಗಿ ರೆಕಾರ್ಡ್ ಆಗುತ್ತದೆ. ಒಪ್ಪಿದರೆ ಹೌದು ಎಂದು ಹೇಳಿ.',
+    intentHelp: 'ಪ್ರಶ್ನೆ ಕೇಳಿ, ಅಥವಾ: ಹೊಸ ರೆಕಾರ್ಡಿಂಗ್ ಪ್ರಾರಂಭಿಸಿ, ಅಥವಾ ಕೆಲಸದ ಹೆಸರು ಹೇಳಿ.',
+    intentAmbiguous: 'ನೀವು ಹೇಳುತ್ತಿರುವುದು {names} ನಾ? ಹೆಸರು ಹೇಳಿ.',
+    recordingStarted: '{title} ಗಾಗಿ ರೆಕಾರ್ಡಿಂಗ್ ಪ್ರಾರಂಭವಾಯಿತು.',
+    jobOpened: '{title} ತೆರೆಯಲಾಯಿತು.',
   },
 };
 

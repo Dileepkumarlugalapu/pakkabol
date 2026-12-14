@@ -50,6 +50,7 @@ import {
 } from './engine/resolutionBuilder';
 import { assignSegment, AmbientTurnState } from './engine/ambientTurns';
 import { answerQuestion } from './engine/conversationQA';
+import { matchJobText, routeIntent, VoiceIntent } from './engine/intentRouter';
 import { Party, ResolutionRecord, TermComparison, TermId } from './engine/schema';
 import { formatBilingualInterventionPair } from './voice/bilingualIntervention';
 import {
@@ -274,6 +275,8 @@ export default function App() {
   const [newJobTitle, setNewJobTitle] = useState('');
   const [newJobDomain, setNewJobDomain] = useState<JobDomain>('repair');
   const [newJobCounterparty, setNewJobCounterparty] = useState('');
+  const [universalBusy, setUniversalBusy] = useState(false);
+  const [universalLiveText, setUniversalLiveText] = useState('');
 
   const voiceRef = useRef<SpeechInputAdapter | null>(null);
   const customerTranscriptRef = useRef(customerTranscript);
@@ -296,6 +299,7 @@ export default function App() {
   const ambientSegmentRef = useRef('');
   const ambientRestartCountRef = useRef(0);
   const ambientAdvanceScheduledRef = useRef(false);
+  const universalTokenRef = useRef(0);
   const jobsRef = useRef<JobRecord[]>(jobs);
   const activeJobIdRef = useRef<string>(activeJobId);
   const resolutionDraftsRef = useRef<Partial<Record<TermId, string>>>({});
@@ -688,18 +692,12 @@ export default function App() {
     }
   }
 
-  function createJob() {
-    const title = newJobTitle.trim();
-    if (!title) return;
+  function createJobWith(title: string, domain: JobDomain, counterparty: string): JobRecord {
     stopGuided();
     stopAmbient(false);
     stopActiveVoice();
     const withCurrent = persistJobsWithCurrentSnapshot();
-    const rec = createJobRecord({
-      title,
-      domain: newJobDomain,
-      counterparty: newJobCounterparty,
-    });
+    const rec = createJobRecord({ title, domain, counterparty });
     const next = [...withCurrent, rec];
     saveJobs(next);
     setJobs(next);
@@ -707,6 +705,13 @@ export default function App() {
     setActiveJobId(rec.id);
     activeJobIdRef.current = rec.id;
     saveActiveJobId(rec.id);
+    return rec;
+  }
+
+  function createJob() {
+    const title = newJobTitle.trim();
+    if (!title) return;
+    createJobWith(title, newJobDomain, newJobCounterparty);
     setNewJobTitle('');
     setNewJobCounterparty('');
     setNewJobDomain('repair');
@@ -1368,6 +1373,213 @@ export default function App() {
     if (proofSession?.id === id) {
       setProofSession(null);
       setProofAudioUrl(null);
+    }
+  }
+
+  /** One-shot listen for the universal mic: resolves with the final (or stable interim) transcript. */
+  async function listenOnce(lang: SupportedVoiceLang): Promise<string> {
+    const token = ++universalTokenRef.current;
+    return await new Promise<string>((resolve) => {
+      let settled = false;
+      let lastText = '';
+      let lastActivity = Date.now();
+      let timer = 0;
+      const adapter = new BrowserSpeechAdapter(lang, undefined, confidencePolicy);
+      voiceRef.current = adapter;
+      const finish = (val: string) => {
+        if (settled) return;
+        settled = true;
+        window.clearInterval(timer);
+        try {
+          adapter.stop();
+        } catch {
+          // Ignore stop failures on already-ended recognizers
+        }
+        if (voiceRef.current === adapter) voiceRef.current = null;
+        resolve(val);
+      };
+      timer = window.setInterval(() => {
+        if (token !== universalTokenRef.current) {
+          finish('');
+          return;
+        }
+        if (lastText && Date.now() - lastActivity > 1500) finish(lastText);
+        else if (!lastText && Date.now() - lastActivity > 12000) finish('');
+      }, 250);
+      try {
+        adapter.start(
+          (result) => {
+            const heard = result.transcript || result.interimTranscript;
+            if (heard) {
+              lastText = result.transcript || heard;
+              lastActivity = Date.now();
+              setUniversalLiveText(heard);
+            }
+          },
+          () => finish(''),
+          () => {
+            // Recognition ended on its own: use whatever was heard so far.
+            finish(lastText);
+          }
+        );
+      } catch {
+        finish('');
+      }
+    });
+  }
+
+  async function dispatchIntent(intent: VoiceIntent, originalText: string): Promise<void> {
+    const jobsNow = jobsRef.current;
+    switch (intent.kind) {
+      case 'question': {
+        if (intent.targetJobId && intent.targetJobId !== activeJobIdRef.current) {
+          const otherTitle =
+            jobsNow.find((j) => j.id === intent.targetJobId)?.title ?? 'another job';
+          const ans = `That was discussed in "${otherTitle}", not this job. Open that job (say its name) and ask me there.`;
+          setAskText(originalText);
+          setAskAnswer(ans);
+          await speakText(ans, customerLang);
+          return;
+        }
+        setAskText(originalText);
+        const ans = answerQuestion(originalText, buildAskContext());
+        setAskAnswer(ans);
+        await speakText(ans, customerLang);
+        return;
+      }
+      case 'start-recording': {
+        let jobId = intent.jobId;
+        if (!jobId && !intent.createTitle) jobId = activeJobIdRef.current || undefined;
+        if (jobId) {
+          if (jobId !== activeJobIdRef.current) switchJob(jobId);
+          const job = jobsRef.current.find((j) => j.id === jobId);
+          await speakText(
+            getNoReadText(customerLang, 'recordingStarted').replace(
+              '{title}',
+              job?.title ?? 'job'
+            ),
+            customerLang
+          );
+        } else {
+          const rec = createJobWith(
+            intent.createTitle ?? 'New job',
+            intent.domain,
+            intent.counterparty ?? ''
+          );
+          await speakText(
+            getNoReadText(customerLang, 'recordingStarted').replace('{title}', rec.title),
+            customerLang
+          );
+        }
+        await startAmbient();
+        return;
+      }
+      case 'continue-recording': {
+        if (intent.jobId !== activeJobIdRef.current) switchJob(intent.jobId);
+        const job = jobsRef.current.find((j) => j.id === intent.jobId);
+        await speakText(
+          getNoReadText(customerLang, 'recordingStarted').replace('{title}', job?.title ?? 'job'),
+          customerLang
+        );
+        await startAmbient();
+        return;
+      }
+      case 'switch-job': {
+        switchJob(intent.jobId);
+        const job = jobsRef.current.find((j) => j.id === intent.jobId);
+        await speakText(
+          getNoReadText(customerLang, 'jobOpened').replace('{title}', job?.title ?? 'job'),
+          customerLang
+        );
+        return;
+      }
+      case 'ambiguous': {
+        const names = intent.candidates.map((c) => c.title).join(' or ');
+        const prompt = getNoReadText(customerLang, 'intentAmbiguous').replace('{names}', names);
+        setAskAnswer(prompt);
+        await speakText(prompt, customerLang);
+        const reply = await listenOnce(customerLang);
+        const matched = reply ? matchJobText(reply, intent.candidates) : { jobId: null, candidates: [] };
+        if (!matched.jobId) {
+          const help = getNoReadText(customerLang, 'intentHelp');
+          setAskAnswer(help);
+          await speakText(help, customerLang);
+          return;
+        }
+        const candidate = intent.candidates.find((c) => c.id === matched.jobId)!;
+        if (intent.routedKind === 'switch-job') {
+          await dispatchIntent({ kind: 'switch-job', jobId: candidate.id }, originalText);
+        } else if (intent.routedKind === 'continue-recording') {
+          await dispatchIntent({ kind: 'continue-recording', jobId: candidate.id }, originalText);
+        } else if (intent.routedKind === 'start-recording') {
+          await dispatchIntent(
+            { kind: 'start-recording', jobId: candidate.id, domain: candidate.domain },
+            originalText
+          );
+        } else {
+          await dispatchIntent(
+            {
+              kind: 'question',
+              question: originalText,
+              targetJobId:
+                candidate.id !== activeJobIdRef.current ? candidate.id : undefined,
+            },
+            originalText
+          );
+        }
+        return;
+      }
+      case 'unknown': {
+        const help = getNoReadText(customerLang, 'intentHelp');
+        setAskAnswer(help);
+        await speakText(help, customerLang);
+        return;
+      }
+    }
+  }
+
+  async function handleUniversalTap() {
+    if (universalBusy) {
+      universalTokenRef.current += 1;
+      setUniversalBusy(false);
+      setUniversalLiveText('');
+      return;
+    }
+    if (ambientActiveRef.current) {
+      setSpeechError(
+        'Ambient conversation is recording. Stop it first, then use Tap & Talk for a question.'
+      );
+      return;
+    }
+    if (!capabilities.recognitionSupported) {
+      setSpeechError(
+        'Live microphone is unavailable in this browser. Use Wispr Flow dictation in the boxes, or type your question in Ask PakkaBol below.'
+      );
+      return;
+    }
+    stopActiveVoice();
+    setUniversalBusy(true);
+    setUniversalLiveText('');
+    setSpeechError(null);
+    try {
+      const text = await listenOnce(customerLang);
+      if (!text.trim()) {
+        const help = getNoReadText(customerLang, 'intentHelp');
+        setAskAnswer(help);
+        await speakText(help, customerLang);
+        return;
+      }
+      const summaries = jobsRef.current.map((j) => ({
+        id: j.id,
+        title: j.title,
+        domain: j.domain,
+        counterparty: j.counterparty,
+      }));
+      const intent = routeIntent(text, summaries, activeJobIdRef.current || null);
+      await dispatchIntent(intent, text);
+    } finally {
+      setUniversalBusy(false);
+      setUniversalLiveText('');
     }
   }
 
@@ -2066,6 +2278,34 @@ export default function App() {
           <kbd>Alt+2</kbd> technician · <kbd>Alt+3</kbd> resolution. No API keys, no sign-up — the deterministic gate below cannot be overridden by any button.
         </p>
       </header>
+
+      <section className="card universal-card" aria-label="Tap and talk">
+        <div className="universal-row">
+          <button
+            type="button"
+            className={`universal-mic ${universalBusy ? 'universal-mic-live' : ''}`}
+            aria-label="Tap and talk: ask a question or start a recording"
+            aria-pressed={universalBusy}
+            onClick={() => void handleUniversalTap()}
+          >
+            <span aria-hidden="true" style={{ fontSize: '2rem' }}>
+              {universalBusy ? '■' : '🎙'}
+            </span>
+          </button>
+          <div style={{ flex: '1 1 280px' }}>
+            <h2 style={{ margin: '0 0 4px' }}>Tap &amp; Talk — one button for everything</h2>
+            <p className="mic-hint" style={{ margin: 0 }}>
+              Tap once, then speak. Ask: <em>“How much did I pay Ravi?”</em> · Say:{" "}
+              <em>“Start a new bathroom repair recording”</em> · Say: <em>“Continue the house loan”</em> — PakkaBol
+              routes it, answers in this job only, and never guesses which job you meant.
+            </p>
+            {universalBusy && universalLiveText && (
+              <div className="interim">Hearing: {universalLiveText}</div>
+            )}
+            {universalBusy && !universalLiveText && <div className="interim">Listening… speak now</div>}
+          </div>
+        </div>
+      </section>
 
       {guidedCaption && (
         <div className="guided-bar" role="status" aria-live="polite">

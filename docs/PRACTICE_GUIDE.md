@@ -147,6 +147,11 @@ Type/paste these as the two statements; each must **fail to verify**:
 - **Say:** *"One tap at the job's start, natural conversation after — and if anyone later says 'I never said that', we play their own voice back. Stored only on this phone, sealed with SHA-256, never uploaded."*
 - **Fallback:** mic/ambient fails → two-mic Flow route (Drill 2) — Ambient is an add-on, never your only path. Start Over / loading a scenario stops ambient recording safely (the session seals on stop)
 
+### Drill 11 — Universal Tap & Talk (one button routing)
+- **Do:** tap the big 🎙 button at the top → ask *"How much is the price?"* (answers from the active job, **no recording starts** — check: no REC pill) → tap again → say *"Start a new kitchen repair recording"* (job auto-created from your words, REC pill appears, ambient capture begins) → tap Stop in Ambient → proof seals in the new job
+- **Ambiguity test:** create two jobs with the same title, then say *"Continue the kitchen repair"* → app asks *"Did you mean X or Y? Say the name."* instead of guessing
+- **Say:** *"One button: ask a question, start a recording, or continue a job — PakkaBol routes by intent, verifies the job, and never mixes conversations."*
+
 ### Drill 9 — Guided Demo (your safety net)
 - **Do:** **▶ Run Guided Demo** (or reload page with `?demo=1`)
 - **Expect:** narrated run to VERIFIED in well under a minute; card stamped `[Scripted demo — not a real customer agreement]`
