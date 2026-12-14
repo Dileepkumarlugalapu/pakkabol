@@ -181,6 +181,11 @@ export function moveProofSessionToJob(
       return {
         ...j,
         updatedAtIso: nowIso,
+        // Clear the stale reference so switching back cannot resurrect the moved proof here.
+        snapshot:
+          j.snapshot.proofSessionId === session.id
+            ? { ...j.snapshot, proofSessionId: null }
+            : j.snapshot,
         auditTrail: [
           ...j.auditTrail,
           {

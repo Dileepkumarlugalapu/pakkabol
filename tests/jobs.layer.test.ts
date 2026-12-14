@@ -53,7 +53,11 @@ describe('Job layer: identity, legacy migration, audited reassignment', () => {
   });
 
   it('reassigning proof preserves the previous association in both audit trails', () => {
-    const a = createJobRecord({ title: 'Job A', domain: 'repair' });
+    const aRaw = createJobRecord({ title: 'Job A', domain: 'repair' });
+    const a: typeof aRaw = {
+      ...aRaw,
+      snapshot: { ...aRaw.snapshot, proofSessionId: 'proof-12345678' },
+    };
     const b = createJobRecord({ title: 'Job B', domain: 'loan' });
     const session = {
       id: 'proof-12345678',
@@ -68,6 +72,7 @@ describe('Job layer: identity, legacy migration, audited reassignment', () => {
     expect(result!.session.jobId).toBe(b.id);
     const srcJob = result!.jobs.find((j) => j.id === a.id)!;
     const dstJob = result!.jobs.find((j) => j.id === b.id)!;
+    expect(srcJob.snapshot.proofSessionId).toBeNull();
     expect(srcJob.auditTrail.at(-1)?.action).toBe('proof-moved-out');
     expect(dstJob.auditTrail.at(-1)?.action).toBe('proof-received');
     // Same-job and unknown-target moves are rejected (null).

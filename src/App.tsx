@@ -1919,12 +1919,17 @@ export default function App() {
   }
 
   function clearHistory() {
-    setHistory([]);
-    try {
-      window.localStorage.removeItem(HISTORY_STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
+    // Scoped delete: clearing history in one job must never erase another job's cards.
+    const activeId = activeJobIdRef.current;
+    setHistory((prev) => {
+      const next = prev.filter((h) => (h.jobId ?? activeId) !== activeId);
+      try {
+        window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
   }
 
   const activeProofSessions = savedProofSessions.filter(
@@ -2435,7 +2440,7 @@ export default function App() {
                 }
               }}
             />
-            {proofSession && (
+            {proofSession && (proofSession.jobId ?? activeJobId) === activeJobId && (
               <div style={{ marginTop: 10 }}>
                 <p style={{ margin: '4px 0 8px', fontWeight: 650 }}>
                   Latest sealed session • {proofSession.segments.length} segments • SHA-256{' '}
@@ -3066,7 +3071,11 @@ export default function App() {
           </>
         )}
 
-        <JobHistory entries={history} onLoad={loadHistoryEntry} onClear={clearHistory} />
+        <JobHistory
+          entries={history.filter((h) => (h.jobId ?? activeJobId) === activeJobId)}
+          onLoad={loadHistoryEntry}
+          onClear={clearHistory}
+        />
 
         <section className="explainer" aria-label="How PakkaBol works">
           <div className="explainer-card">
