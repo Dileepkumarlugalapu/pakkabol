@@ -49,6 +49,8 @@ const REPAIR_TARGETS: TargetRule[] = [
   { tag: 'fittings_replacement', patterns: [/\b(?:other\s+)?fittings?\b/i, /\bjoints?\b/i, /\bconnectors?\b/i] },
   { tag: 'sink_repair', patterns: [/\bsink\b/i, /\bwashbasin\b/i, /\bbasin\b/i] },
   { tag: 'tile_replacement', patterns: [/\btiles?\b/i] },
+  { tag: 'flooring_work', patterns: [/\bflooring\b/i, /\bfloor\s+tiles?\b/i, /\bmarble\s+fitting\b/i] },
+  { tag: 'waterproofing_work', patterns: [/\bwaterproof/i, /\bleakage\s+sealing\b/i, /\bterrace\s+leak/i] },
   // Round-3 trade expansion: judges test beyond plumbing, so common doorstep trades are first-class.
   { tag: 'ac_service', patterns: [/\bac\b/i, /\bair\s*conditioner\b/i, /\bcooler\b/i] },
   { tag: 'fan_repair', patterns: [/\bfans?\b/i, /\bceiling\s+fan\b/i] },
@@ -261,6 +263,7 @@ function extractAmount(clauses: string[]): {
   amount: ExtractedField<number | null>;
   partsEstimate: ExtractedField<number | null>;
   isCap: ExtractedField<boolean>;
+  itemPrices: Array<{ targets: string[]; amount: number; basis: PriceBasis; sourcePhrase: string }>;
 } {
   const candidates: {
     numeric: number;
@@ -389,6 +392,37 @@ function extractAmount(clauses: string[]): {
       candidates.some((c) => c.isPartsSeparateAddon) &&
       !/(?:\b(?:labour|labor)\b|ಲೇಬರ್)/i.test(chosen.clause);
 
+    // Per-item prices: bind each amount candidate to the repair targets named in its clause
+    // (single-target clauses price one item; multi-target clauses price the group jointly).
+    const itemPricesMap = new Map<
+      string,
+      { targets: string[]; amount: number; basis: PriceBasis; sourcePhrase: string }
+    >();
+    for (const cand of candidates) {
+      const targets = REPAIR_TARGETS.filter((t) =>
+        t.patterns.some((p) => p.test(cand.clause))
+      )
+        .map((t) => t.tag)
+        .sort();
+      if (targets.length === 0) continue;
+      const basis: PriceBasis = /(?:labour|labor)\s+only|only\s+(?:labour|labor)/i.test(
+        cand.clause
+      )
+        ? 'labour_only'
+        : cand.isTotal
+          ? 'total'
+          : cand.isVague
+            ? 'estimate'
+            : 'unknown';
+      itemPricesMap.set(targets.join('+'), {
+        targets,
+        amount: cand.numeric,
+        basis,
+        sourcePhrase: cand.clause,
+      });
+    }
+    const itemPrices = [...itemPricesMap.values()];
+
     return {
       amount: {
         value: chosen.numeric,
@@ -405,6 +439,7 @@ function extractAmount(clauses: string[]): {
         confidence: chosen.isCap ? 'explicit' : 'missing',
         sourcePhrase: chosen.isCap ? chosen.clause : null,
       },
+      itemPrices,
     };
   }
 
@@ -412,6 +447,12 @@ function extractAmount(clauses: string[]): {
     amount: { value: null, confidence: 'missing', sourcePhrase: null },
     partsEstimate,
     isCap: { value: false, confidence: 'missing', sourcePhrase: null },
+    itemPrices: [] as Array<{
+      targets: string[];
+      amount: number;
+      basis: PriceBasis;
+      sourcePhrase: string;
+    }>,
   };
 }
 
@@ -650,7 +691,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
   }
 
   // Price & coverage extraction
-  const { amount, partsEstimate, isCap } = extractAmount(clauses);
+  const { amount, partsEstimate, isCap, itemPrices } = extractAmount(clauses);
   const hasExplicitPartsNegation =
     /\b(?:no\s+parts|parts\s+(?:are\s+)?(?:not\s+included|unincluded|extra)|excluding\s+parts|without\s+parts)\b/i.test(
       trimmed
@@ -872,6 +913,7 @@ export function extractCommitments(party: Party, rawTranscript: string): PartyCo
         sourcePhrase: partsSource,
       },
       partsEstimate,
+      itemPrices,
       isCap,
     },
     extraWork: {

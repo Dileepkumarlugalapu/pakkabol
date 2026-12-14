@@ -33,6 +33,13 @@ export interface PartyCommitments {
     basis: ExtractedField<PriceBasis>;
     partsIncluded: ExtractedField<boolean | null>;
     partsEstimate?: ExtractedField<number | null>;
+    /** Per-item amounts mentioned in clauses naming specific repair targets (joint clauses group targets). */
+    itemPrices?: Array<{
+      targets: string[];
+      amount: number;
+      basis: PriceBasis;
+      sourcePhrase: string;
+    }>;
     isCap: ExtractedField<boolean>;
   };
   extraWork: {

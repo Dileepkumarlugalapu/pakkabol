@@ -162,6 +162,7 @@ body {
 .step-pill.step-active { border-color: var(--customer); background: var(--customer-bg); color: var(--customer); }
 /* Anchored sections must clear the sticky stepper when scrolled into view (guided demo + in-page navigation). */
 #parties-section, #compare-section, #resolve-section, #receipt-section { scroll-margin-top: 96px; }
+.ambient-card, .proof-card { scroll-margin-top: 96px; }
 .step-pill.step-done { border-color: var(--agreed); background: var(--agreed-bg); color: var(--agreed); }
 
 /* ---------- Party panels ---------- */
@@ -291,6 +292,10 @@ body {
 .ambient-seg { background: #f9f7f1; border-radius: 8px; padding: 8px 10px; font-size: 0.9rem; }
 
 .proof-card { border-top: 5px solid #b45309; }
+.records-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0 14px; }
+.record-stat { background: #f9f7f1; border-radius: 10px; padding: 12px; text-align: center; font-size: 0.86rem; color: var(--muted); }
+.record-stat b { font-size: 1.5rem; display: block; color: var(--ink); }
+.ask-input { flex: 1 1 260px; min-height: 48px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; font-size: 1rem; font-family: inherit; }
 .pill-rec { background: #fee2e2; color: #991b1b; }
 .rec-indicator {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 60;

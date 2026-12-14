@@ -36,6 +36,7 @@ import {
   ResolutionBuilderInput,
 } from './engine/resolutionBuilder';
 import { assignSegment, AmbientTurnState } from './engine/ambientTurns';
+import { answerQuestion } from './engine/conversationQA';
 import { Party, ResolutionRecord, TermComparison, TermId } from './engine/schema';
 import { formatBilingualInterventionPair } from './voice/bilingualIntervention';
 import {
@@ -202,7 +203,7 @@ export default function App() {
   const [customerTranscript, setCustomerTranscript] = useState('');
   const [technicianTranscript, setTechnicianTranscript] = useState('');
   const [interimText, setInterimText] = useState('');
-  const [recordingParty, setRecordingParty] = useState<Party | 'resolution' | 'consent' | null>(null);
+  const [recordingParty, setRecordingParty] = useState<Party | 'resolution' | 'consent' | 'ask' | null>(null);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [lowConfidencePrompt, setLowConfidencePrompt] = useState<string | null>(null);
   const [pendingReadbackConsent, setPendingReadbackConsent] = useState<{
@@ -253,6 +254,8 @@ export default function App() {
   const [ambientLog, setAmbientLog] = useState<
     Array<{ party: Party; text: string; by: 'script' | 'alternation' }>
   >([]);
+  const [askText, setAskText] = useState('');
+  const [askAnswer, setAskAnswer] = useState<string | null>(null);
 
   const voiceRef = useRef<SpeechInputAdapter | null>(null);
   const customerTranscriptRef = useRef(customerTranscript);
@@ -675,7 +678,18 @@ export default function App() {
     activeConsentPromptRef.current = null;
   }
 
-  function startVoiceFor(target: Party | 'resolution' | 'consent') {
+  function buildAskContext() {
+    return {
+      customer: customerCommitments,
+      technician: technicianCommitments,
+      comparisons,
+      resolutions,
+      gateStatus: gateResult.status,
+      proofSegments: proofSession?.segments ?? ambientSegmentsRef.current,
+    };
+  }
+
+  function startVoiceFor(target: Party | 'resolution' | 'consent' | 'ask') {
     setSpeechError(null);
     setLowConfidencePrompt(null);
     if (recordingParty !== null) {
@@ -720,6 +734,17 @@ export default function App() {
             });
           } else if (result.transcript) {
             setPendingReadbackConsent(null);
+          }
+          if (target === 'ask') {
+            if (result.transcript && !result.blockTranscript) {
+              const heard = result.transcript.trim();
+              stopActiveVoice();
+              setAskText(heard);
+              const answer = answerQuestion(heard, buildAskContext());
+              setAskAnswer(answer);
+              void speakText(answer, customerLang);
+            }
+            return;
           }
           if (target === 'consent') {
             if (result.transcript && !result.blockTranscript) {
@@ -1400,6 +1425,12 @@ export default function App() {
     else setTtsFallbackNotice(null);
   }
 
+  function askPakkaBol() {
+    const q = askText.trim();
+    if (!q) return;
+    setAskAnswer(answerQuestion(q, buildAskContext()));
+  }
+
   /** No-Read Mode: hear one term fully — both positions (amounts spoken in native words), the state, then the neutral question, in each party's language. */
   async function listenToTerm(comp: TermComparison) {
     const stateKey = noReadStateKey(
@@ -1668,6 +1699,35 @@ export default function App() {
     }
   }
 
+  const recentRecords = [
+    ...history.map((h) => ({
+      key: `h-${h.id}`,
+      at: new Date(h.savedAtIso).getTime(),
+      title: `Agreement · ${h.customerLang} ↔ ${h.technicianLang}`,
+      sub: h.cardText.split('\n')[1] ?? 'Verified job card',
+      actionLabel: 'Re-run',
+      onAction: () => loadHistoryEntry(h),
+    })),
+    ...savedProofSessions.map((s) => ({
+      key: `p-${s.id}`,
+      at: new Date(s.savedAtIso).getTime(),
+      title: `Recording · ${s.segments.length} segments`,
+      sub: `SHA-256 ${s.sessionHash.slice(0, 10)}…`,
+      actionLabel: 'Load proof',
+      onAction: () => {
+        loadSavedProof(s);
+        document.querySelector('.proof-card')?.scrollIntoView({ block: 'center' });
+      },
+    })),
+  ]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 5);
+  const openTopicsCount = hasBothStatements
+    ? comparisons.filter(
+        (c) => c.state !== 'AGREED' && !isValidResolution(c)
+      ).length
+    : 0;
+
   const gatePillClass = `gate-pill gate-pill-${gateResult.status}`;
   const consentPartyLang = activeConsentPrompt?.party === 'technician' ? technicianLang : customerLang;
 
@@ -1880,6 +1940,42 @@ export default function App() {
       </nav>
 
       <main>
+        {(history.length > 0 || savedProofSessions.length > 0) && (
+          <section className="card" aria-label="Your records" style={{ marginBottom: 16 }}>
+            <div className="party-header">
+              <h2 style={{ margin: 0 }}>🗂 Your records</h2>
+              <span className="pill">On this device only</span>
+            </div>
+            <div className="records-stats">
+              <div className="record-stat">
+                <b>{savedProofSessions.length}</b>
+                Recordings
+              </div>
+              <div className="record-stat">
+                <b>{history.length}</b>
+                Verified agreements
+              </div>
+              <div className="record-stat">
+                <b>{openTopicsCount}</b>
+                Open topics now
+              </div>
+            </div>
+            <div className="history-list">
+              {recentRecords.map((r) => (
+                <div key={r.key} className="history-row">
+                  <div>
+                    <strong>{r.title}</strong>
+                    <span className="history-sub">{r.sub}</span>
+                  </div>
+                  <button type="button" className="btn" onClick={r.onAction}>
+                    {r.actionLabel}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         <section className="grid-2" id="parties-section">
           <PartyPanel
             heading="1. Customer Speaks"
@@ -2111,6 +2207,54 @@ export default function App() {
             )}
           </section>
         )}
+
+        <section className="card" aria-label="Ask PakkaBol" style={{ marginBottom: 16 }}>
+          <div className="party-header">
+            <h2 style={{ margin: 0 }}>💬 Ask PakkaBol</h2>
+            <span className="pill">Deterministic answers · no guessing</span>
+          </div>
+          <p className="mic-hint" style={{ marginTop: 0 }}>
+            Ask by voice or text: “How much?” · “What is pending?” · “What about the basin?” · “Who said that?”
+          </p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <input
+              type="text"
+              aria-label="Ask PakkaBol question"
+              className="ask-input"
+              placeholder="e.g. How much did we agree? What is pending?"
+              value={askText}
+              onChange={(e) => setAskText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') askPakkaBol();
+              }}
+            />
+            <button type="button" className="btn btn-primary" onClick={askPakkaBol}>
+              Ask
+            </button>
+            <button
+              type="button"
+              className={`btn ${recordingParty === 'ask' ? 'btn-record' : ''}`}
+              onClick={() => startVoiceFor('ask')}
+              disabled={!capabilities.recognitionSupported && recordingParty !== 'ask'}
+            >
+              {recordingParty === 'ask' ? '■ Listening…' : '🎙 Ask by voice'}
+            </button>
+          </div>
+          {askAnswer && (
+            <div className="builder-preview" role="status" aria-live="polite" style={{ marginTop: 12 }}>
+              <strong>PakkaBol answer</strong>
+              {askAnswer}{' '}
+              <button
+                type="button"
+                className="btn"
+                style={{ minHeight: 34, padding: '2px 10px', fontSize: '0.8rem', marginLeft: 6 }}
+                onClick={() => void speakText(askAnswer, customerLang)}
+              >
+                🔊 Hear answer
+              </button>
+            </div>
+          )}
+        </section>
 
         {hasBothStatements && (
           <>
